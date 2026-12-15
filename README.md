@@ -50,3 +50,7 @@ The self-tests check the map projection, solar and lunar calculations, time zone
 ## Data credits
 
 Map outlines and Great Lakes data come from [Natural Earth](https://www.naturalearthdata.com/). The location index uses [city-timezones](https://github.com/kevinroberts/city-timezones) and Windows time zone mappings from [Unicode CLDR](https://cldr.unicode.org/). See [Notices.txt](Notices.txt) for third-party licenses and attribution.
+
+## License
+
+Sunlight Map is released under the [MIT License](LICENSE). Third-party data keeps its own terms; see [Notices.txt](Notices.txt).
