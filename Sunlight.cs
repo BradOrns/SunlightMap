@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
+[assembly: AssemblyVersion("1.0.4.3")]
+[assembly: AssemblyFileVersion("1.0.4.3")]
 class Sunlight : Form {
     const int CityFontSize=14, MapHeight=355, WidgetHeight=MapHeight+70;
     const double Rad=Math.PI/180;
@@ -164,18 +166,20 @@ class Sunlight : Form {
         return (int)((((long)(a&0xff00ff)*u+(long)(b&0xff00ff)*t)>>8)&0xff00ff)|
             ((((a&0xff00)*u+(b&0xff00)*t)>>8)&0xff00);
     }
-    void Light(DateTime utc) {
-        Solar(utc,out sunLat,out sunLon);
-        moon=Lunar(utc);
-        var cos=new double[W];
-        for(int x=0;x<W;x++)cos[x]=Math.Cos(((x+.5)/5-180-sunLon)*Rad)*Math.Cos(sunLat*Rad);
-        int[] sea=new int[2001],land=new int[2001];
+    static readonly int[] sea=new int[2001],land=new int[2001];
+    static Sunlight(){
         for(int i=-1000;i<=1000;i++){
             int t=Math.Min(256,Math.Max(0,(i+200)*256/270)),h=Math.Max(0,i*256/1000);
             int rim=Math.Max(0,185-Math.Abs(i)*34);
             sea[i+1000]=Mix(Mix(0x0a152b,Mix(0x17506b,0x30869a,h),t),0xffc76e,rim);
             land[i+1000]=Mix(Mix(0x354969,Mix(0x7aa599,0xb0c6ad,h),t),0xffd18a,rim);
         }
+    }
+    void Light(DateTime utc) {
+        Solar(utc,out sunLat,out sunLon);
+        moon=Lunar(utc);
+        var cos=new double[W];
+        for(int x=0;x<W;x++)cos[x]=Math.Cos(((x+.5)/5-180-sunLon)*Rad)*Math.Cos(sunLat*Rad);
         for(int y=0;y<H;y++){
             double phi=LatitudeRadians((y+.5)/H),a=Math.Sin(phi)*Math.Sin(sunLat*Rad),b=Math.Cos(phi);
             for(int x=0;x<W;x++){
@@ -198,7 +202,7 @@ class Sunlight : Form {
     int edit=-1;
     float scale;
     DateTime now;
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
     static Font Face(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
@@ -210,8 +214,9 @@ class Sunlight : Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Coast();
         var area=Screen.PrimaryScreen.WorkingArea;
-        int width=720;
-        using(var g=CreateGraphics())width=(int)(width*g.DpiX/96);
+        Location=area.Location;
+        windowDpi=GetDpiForWindow(Handle);
+        int width=DefaultWidth(),savedDpi=0;
         string[] defaults={"Leander","London","Tokyo"};
         for(int i=0;i<3;i++)chosen[i]=Matches(defaults[i]).First();
         Location=new Point(area.Right-width-24,area.Top+24);
@@ -220,6 +225,7 @@ class Sunlight : Form {
             var v=File.ReadAllLines(path);
             if(v.Length>=8){
                 width=int.Parse(v[0]); Location=new Point(int.Parse(v[1]),int.Parse(v[2]));
+                if(v.Length>10)int.TryParse(v[10],out savedDpi);
                 showSunPath=v.Length<9||v[8]!="0";
                 showMoonPath=v.Length<10||v[9]!="0";
                 TopMost=v[3]=="1";format24=v[4]=="1";
@@ -250,25 +256,106 @@ class Sunlight : Form {
         list.Visible=false; list.TabStop=false;list.IntegralHeight=false;
         list.MouseDown+=(o,e)=>{int k=list.IndexFromPoint(e.Location);if(k>=0&&edit>=0&&list.Items[k] is Place)Finish(edit,(Place)list.Items[k]);};
         Controls.Add(list);list.BringToFront();
-        Fit(width);
+        if(savedDpi>=96 && savedDpi<=960)width=ScaleWidth(width,savedDpi,windowDpi);
+        LayoutWidget(width,Location,Screen.FromPoint(Location).WorkingArea);
         RefreshTime();
+        persist=!test||settings!=null;
+        saveTimer.Tick+=delegate{saveTimer.Stop();Save();};
+        LocationChanged+=delegate{ScheduleSave();};
+        SizeChanged+=delegate{ScheduleSave();};
+        ready=true;
         if(!test){timer.Tick+=delegate{RefreshTime();};timer.Start();}
         if(!test)FormClosing+=delegate{if(edit>=0)Commit(edit);Save();};
         Deactivate+=delegate{if(edit>=0)Commit(edit);};
         Shown+=delegate{ActiveControl=null;};
     }
+    // Use the same borderless, region-clipped window as 1.0.3.
+    const int WM_DPICHANGED=0x02E0;
+    [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr hwnd);
+    bool ready,applyingDpi;
+    int windowDpi=96;
+
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        windowDpi=GetDpiForWindow(Handle);
+    }
+    static int ScaleWidth(int width,int oldDpi,int newDpi){
+        return (int)Math.Round(width*(double)newDpi/oldDpi);
+    }
+    int DefaultWidth(){return ScaleWidth(720,96,windowDpi);}
+    protected override void WndProc(ref Message m){
+        // Flush a pending move before Windows minimizes the widget via the taskbar.
+        if(m.Msg==0x0112 && (m.WParam.ToInt64()&0xfff0)==0xf020 && ready && saveTimer.Enabled)
+            Save();
+        if(m.Msg==WM_DPICHANGED && !applyingDpi){
+            int dpi=(int)(m.WParam.ToInt64()&0xffff);
+            int old=windowDpi;
+            windowDpi=dpi;
+            if(ready && dpi>0 && old>0 && WindowState==FormWindowState.Normal){
+                applyingDpi=true;
+                try{
+                    var origin=new Point(Marshal.ReadInt32(m.LParam),Marshal.ReadInt32(m.LParam,4));
+                    int width=ScaleWidth(Width,old,dpi);
+                    var suggested=Rectangle.FromLTRB(origin.X,origin.Y,
+                        Marshal.ReadInt32(m.LParam,8),Marshal.ReadInt32(m.LParam,12));
+                    var area=Screen.FromRectangle(suggested).WorkingArea;
+                    LayoutWidget(width,origin,area);
+                }finally{applyingDpi=false;}
+            }
+            m.Result=IntPtr.Zero;
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    readonly Timer saveTimer=new Timer{Interval=500};
+    bool persist;
+    void ScheduleSave(){
+        if(!persist||!ready||WindowState!=FormWindowState.Normal)return;
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
     void Save(){
-        if(WindowState!=FormWindowState.Normal)return;
+        if(!persist||!ready||WindowState!=FormWindowState.Normal)return;
+        saveTimer.Stop();
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(path,new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}.Concat(chosen.Select(p=>p==null?"":p.id)).Concat(new[]{showSunPath?"1":"0",showMoonPath?"1":"0"}));
+            var values=new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}
+                .Concat(chosen.Select(p=>p==null?"":p.id))
+                .Concat(new[]{showSunPath?"1":"0",showMoonPath?"1":"0",windowDpi.ToString()});
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            using(var writer=new StreamWriter(file,new UTF8Encoding(false))){
+                foreach(string value in values)writer.WriteLine(value);
+                writer.Flush();
+                file.Flush(true);
+            }
+            if(File.Exists(path))File.Replace(temp,path,null);
+            else File.Move(temp,path);
         }catch(IOException){}catch(UnauthorizedAccessException){}
+        finally{
+            try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
     }
+
+    protected override void Dispose(bool disposing){
+        if(disposing){
+            ready=false;
+            saveTimer.Dispose();
+            timer.Dispose();
+            tips.Dispose();
+            world.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
     void RestoreText(int i){
         updating=true;boxes[i].Text=chosen[i]==null?"":chosen[i].Label;boxes[i].SelectionStart=0;updating=false;
     }
     void Finish(int n,Place p){
+        bool changed=chosen[n]!=p;
         edit=-1;list.Hide();chosen[n]=p;RestoreText(n);ActiveControl=null;Invalidate();
+        if(changed)Save();
     }
     void Commit(int n){
         if(edit!=n)return;
@@ -305,30 +392,62 @@ class Sunlight : Form {
         if(old!=Font)old.Dispose();
     }
     void Fit(int width){
-        var r=Screen.FromPoint(Location).WorkingArea;
-        width=Math.Min(Math.Max(450,width),Math.Min(r.Width,(int)(r.Height*660.0/WidgetHeight)));
+        LayoutWidget(width,Location,Screen.FromRectangle(Bounds).WorkingArea);
+    }
+    static int ClampWidth(int width,Rectangle r){
+        int maximum=Math.Min(r.Width,(int)(r.Height*660.0/WidgetHeight));
+        return Math.Min(Math.Max(450,width),maximum);
+    }
+    void LayoutWidget(int width,Point origin,Rectangle r){
+        width=ClampWidth(width,r);
         scale=width/660f;
-        Size=new Size(width,S(WidgetHeight));
+        int height=S(WidgetHeight);
+        int x=Math.Max(r.Left,Math.Min(origin.X,r.Right-width));
+        int y=Math.Max(r.Top,Math.Min(origin.Y,r.Bottom-height));
+        Bounds=new Rectangle(x,y,width,height);
         using(var outline=Rounded(Width,Height,S(15)))Region=new Region(outline);
-        Location=new Point(Math.Max(r.Left,Math.Min(Left,r.Right-Width)),Math.Max(r.Top,Math.Min(Top,r.Bottom-Height)));
+
         foreach(var b in boxes){
             SetWidgetFont(b,CityFontSize*scale);
             b.SetBounds(S(Array.IndexOf(boxes,b)*220+27),S(MapHeight+6),S(187),S(19));
         }
         SetWidgetFont(list,14*scale);
-        Invalidate();
+        if(edit>=0 && list.Visible){
+            int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
+            list.SetBounds(Math.Min(edit*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
+        }
+        if(ready && Visible)Refresh();
+        else Invalidate();
+    }
+    void Zoom(int delta){
+        var r=Screen.FromRectangle(Bounds).WorkingArea;
+        double steps=Math.Max(-30,Math.Min(30,delta/120.0));
+        int width=delta==0?DefaultWidth():(int)Math.Round(Width*Math.Pow(1.1,steps));
+        width=ClampWidth(width,r);
+        var origin=new Point(Left+(Width-width)/2,Top+(Height-(int)Math.Round(width*WidgetHeight/660.0))/2);
+        LayoutWidget(width,origin,r);
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+        if((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift)){
+            var key=keys&Keys.KeyCode;
+            if(key==Keys.Oemplus||key==Keys.Add){Zoom(120);return true;}
+            if((keys&Keys.Shift)==0){
+                if(key==Keys.OemMinus||key==Keys.Subtract){Zoom(-120);return true;}
+                if(key==Keys.D0||key==Keys.NumPad0){Zoom(0);return true;}
+            }
+        }
+        return base.ProcessCmdKey(ref msg,keys);
+    }
+    ToolStripMenuItem ZoomItem(string label,string hint,int delta){
+        return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){ShortcutKeyDisplayString=hint};
     }
     protected override void OnMouseWheel(MouseEventArgs e){
         ResizeFromWheel(e.Delta,ModifierKeys);
     }
     void ResizeFromWheel(int delta,Keys keys){
-        if((keys & Keys.Control)==0 || delta==0)return;
-        if(edit>=0)Commit(edit);
-        var origin=Location;
-        int old=Width,oldHeight=Height;
-        Fit((int)(Width*Math.Pow(1.1,delta/120.0)));
-        if(Width!=old){Left=origin.X+(old-Width)/2;Top=origin.Y+(oldHeight-Height)/2;Fit(Width);}
+        if((keys&Keys.Control)!=0 && delta!=0)Zoom(delta);
     }
+
     static GraphicsPath Rounded(float w,float h,float radius){
         var outline=new GraphicsPath();
         float d=2*radius;
@@ -389,11 +508,14 @@ class Sunlight : Form {
         if(e.Button==MouseButtons.Right){
             var menu=new ContextMenuStrip();
             menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
-            menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Invalidate();}){Checked=TopMost});
-            menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Invalidate();}){Checked=format24});
+            menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Save();Invalidate();}){Checked=TopMost});
+            menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Save();Invalidate();}){Checked=format24});
             menu.Items.Add(PathItem(false));
             menu.Items.Add(PathItem(true));
-            menu.Items.Add("Reset size",null,delegate{Fit(720);});
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
+            menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
+            menu.Items.Add(ZoomItem("Reset size","Ctrl+0",0));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Minimize",null,delegate{Save();WindowState=FormWindowState.Minimized;});
             menu.Items.Add("Exit",null,delegate{Close();});
@@ -663,6 +785,7 @@ class Sunlight : Form {
             item.Checked=!item.Checked;
             if(lunar)showMoonPath=item.Checked;
             else showSunPath=item.Checked;
+            Save();
             Invalidate();
         };
         return item;
@@ -756,7 +879,7 @@ class Sunlight : Form {
         }
     }
     [STAThread] static void Main(string[] args){
-        SetProcessDPIAware();Application.EnableVisualStyles();
+        Application.EnableVisualStyles();
         bool test=args.Contains("--test");
         using(var app=new Sunlight(test)){
             if(!test){Application.Run(app);return;}
@@ -764,6 +887,7 @@ class Sunlight : Form {
         }
     }
     void CheckCorners(){
+        if(ClientSize!=Size||Height!=S(WidgetHeight))throw new Exception("Frame dimensions "+Size+" / "+ClientSize);
         if(Region.IsVisible(0,0)||Region.IsVisible(Width-1,0)||Region.IsVisible(0,Height-1)||
            Region.IsVisible(Width-1,Height-1)||!Region.IsVisible(Width/2,1)||Height!=S(WidgetHeight))
             throw new Exception("Widget outline");
@@ -788,12 +912,35 @@ class Sunlight : Form {
                         throw new Exception("Path settings after restart");
                     if(n==4)break;
                     using(var item=view.PathItem(n%2==1))item.PerformClick();
-                    view.Save();
+                    if(view.saveTimer.Enabled)throw new Exception("Path save pending");
                 }
             }
         }finally{File.Delete(file);}
     }
+    void CheckZoom(){
+        foreach(int dpi in new[]{96,120,144,192}){
+            if(ScaleWidth(720,96,dpi)!=dpi*15/2)throw new Exception("Default DPI width");
+        }
+        var msg=new Message();
+        foreach(Keys plus in new[]{Keys.Oemplus,Keys.Shift|Keys.Oemplus,Keys.Add}){
+            Fit(540);
+            int before=Width;
+            if(!ProcessCmdKey(ref msg,Keys.Control|plus)||Width<=before)
+                throw new Exception("Zoom in");
+            Keys minus=plus==Keys.Add?Keys.Subtract:Keys.OemMinus;
+            if(!ProcessCmdKey(ref msg,Keys.Control|minus)||Math.Abs(Width-before)>1)
+                throw new Exception("Zoom out");
+        }
+        foreach(Keys reset in new[]{Keys.D0,Keys.NumPad0}){
+            Fit(DefaultWidth());
+            int expected=Width;
+            Fit(450);
+            if(!ProcessCmdKey(ref msg,Keys.Control|reset)||Width!=expected)
+                throw new Exception("DPI reset");
+        }
+    }
     void Check(){
+        CheckZoom();
         CheckPaths();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
@@ -855,7 +1002,7 @@ class Sunlight : Form {
         if(Math.Abs(a)>.5||Math.Abs(b-1.85)>.5)throw new Exception("Equinox");
         foreach(var z in places.Select(p=>p.zone).Distinct())TimeZoneInfo.FindSystemTimeZoneById(z);
         Fit(760);CheckCorners();Opacity=0;Show();Application.DoEvents();using(var img=new Bitmap(Width,Height)){DrawToBitmap(img,ClientRectangle);using(var output=new Bitmap(Width,Height)){
-            using(var g=Graphics.FromImage(output)){g.SetClip(Region,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
+            using(var g=Graphics.FromImage(output)){using(var clip=Rounded(Width,Height,S(15)))g.SetClip(clip,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
             output.Save("preview.png",ImageFormat.Png);
         }}
         var june=new DateTime(2026,6,21,1,0,0,DateTimeKind.Utc);

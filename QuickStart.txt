@@ -1,0 +1,29 @@
+SunlightMap 1.0.4.3 for Windows 11
+
+Extract the ZIP to a folder you want to keep. Run SunlightMap.exe.
+No installer or internet connection is required.
+
+Click a city name to change it. Type a city or country, then select a
+result. Clear the name and press Enter to remove the clock.
+
+Drag the map to move it. Hold Ctrl and scroll to resize it.
+With the widget focused, press Ctrl and plus or minus to resize.
+Ctrl+0 resets the size for the current screen. The numeric keypad works too.
+The right-click menu lists all three commands.
+Right-click for startup, always-on-top and 24-hour clock options.
+
+Both dashed paths are on by default. Each arrow marks one hour.
+Right-click to show or hide the Sun and Moon paths independently.
+
+Hover over a city pin for sunrise and sunset, the Moon for its phase
+and illumination, or the Sun for its position.
+
+Disable Start with Windows before moving the program, then enable it
+again in the new location if desired.
+
+Settings are shared with earlier versions. Close other copies before testing.
+City and display choices save immediately. Moves and resizes save after a
+half-second pause. This build restores the classic rounded outline from 1.0.3.
+
+https://github.com/BradOrns/SunlightMap
+
