@@ -1,18 +1,31 @@
 # SunlightMap
 
-See where it’s daylight, where night is falling, the present location of the Sun and Moon, and what time it is in up to three cities. SunlightMap is a resizable Windows 11 desktop widget that updates every minute using your PC’s clock. It runs offline without any installer or account. The widget remembers its last location and size.
+See where it’s daylight, where night is falling, the present location of the Sun and Moon, and what time it is in up to three cities. SunlightMap is a resizable Windows 11 desktop widget that updates every minute using your PC’s clock. It runs offline without any installer or account. The widget remembers your cities, window position, and size.
 
 **[Download SunlightMap for Windows 11](https://github.com/BradOrns/SunlightMap/releases/latest/download/SunlightMap.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
 ![SunlightMap showing the day and night boundary, Sun, Moon, and local clocks for Leander, London, and Tokyo](sunlight-map.png)
 
+## Why SunlightMap
+
+- **One file.** A single `Sunlight.exe`. No installer, account, runtime download, or internet connection.
+- **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
+- **Sun and Moon.** It shows the points where the Sun and Moon are directly overhead, the Moon phase, and the percentage of the Moon that is lit.
+- **Sunrise and sunset for each city.** Hover over a city pin to see them, including midnight sun and polar night.
+- **Offline city search.** Find 7,284 cities and countries. Clocks include daylight saving time.
+
 ## Get started
 
-1. Extract `SunlightMap.zip` to a folder you want to keep and double-click `Sunlight.exe`.
-2. Click a city name below the map. Type a city or country, then click a result or use the arrow keys and press **Enter**.
-3. Drag the map to move the widget. Hold **Ctrl** and scroll the mouse wheel to resize it.
-4. Right click over the map to check mark any of these features: Start with Windows, Always on Top, or 24-hour clock.
-   
+1. Extract `SunlightMap.zip` to a folder that you will keep.
+2. Double-click `Sunlight.exe`.
+3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
+4. Click a city name below the map.
+5. Type a city or country name.
+6. Click a result, or use the arrow keys and press **Enter**.
+7. Drag the map to move the widget.
+8. Hold **Ctrl** and turn the mouse wheel to resize the widget.
+9. Right-click the map to turn on **Start with Windows**, **Always on top**, or **24-hour clocks**.
+
 Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
 
 ## Explore the map
@@ -23,26 +36,31 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 | Sun | Latitude and longitude of the point where the Sun is directly overhead |
 | Moon | Phase, percentage illuminated, and coordinates of the point where the Moon is overhead |
 
-The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. Use the city clocks for actual time zones.
+The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
-The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. The offline index contains 7,284 locations. If your town is missing, choose a nearby city in the same time zone. Sunrise and sunset estimates assume a level horizon and can vary with terrain and atmospheric conditions.
+The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Sunrise and sunset estimates assume a level horizon and can vary with terrain and atmospheric conditions.
 
 ## Window and startup options
 
-**Right-click the map** to toggle **Always on top**, **24-hour clocks**, or **Start with Windows**. The same menu lets you reset the size, minimize the widget, or exit.
+The right-click menu also has **Reset size**, **Minimize**, and **Exit**.
 
-On exit, Sunlight Map saves your cities, window position, size, and display preferences in `%LOCALAPPDATA%\SunlightMap\widget.txt`. To restore the defaults, close the widget and delete that file.
+On exit, SunlightMap saves your settings in `%LOCALAPPDATA%\SunlightMap\widget.txt`. To restore the defaults, close the widget and delete that file.
 
-**Start with Windows** is off by default. Enabling it creates a shortcut in your Windows Startup folder. Turn it off before moving or deleting the executable, then re-enable it from the new location if desired.
+**Start with Windows** is off by default. Enabling it creates a shortcut in your Windows Startup folder. Turn it off before moving or deleting `Sunlight.exe`, then turn it on again from the new location if desired.
 
 ## Build and test
 
-SunlightMap uses C# and Windows Forms. The build script uses the 64-bit .NET Framework compiler included with Windows 11. It embeds the map, city data, and notices in a single executable.
+SunlightMap uses C# and Windows Forms. The build script uses the 64-bit .NET Framework compiler included with Windows 11, so you do not need Visual Studio or the .NET SDK. It embeds the map, city data, and notices in a single executable.
 
-From the source directory, run these commands in Command Prompt.
+From the source directory, run this command in Command Prompt:
 
 ```bat
 build.cmd
+```
+
+To run the self-tests, run:
+
+```bat
 Sunlight.exe --test
 ```
 
