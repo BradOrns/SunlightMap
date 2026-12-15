@@ -4,7 +4,7 @@ SunlightMap is a lightweight, resizable Windows 11 desktop widget packaged as a 
 
 **[Download SunlightMap v1.0.3 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.0.3/SunlightMap_v1.0.3.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
-![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Berlin, and Sydney](sunlight-map.png)
+![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
