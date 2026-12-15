@@ -8,7 +8,7 @@ SunlightMap is a lightweight (741 KB), resizable Windows 11 desktop widget packa
 
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
-## Why SunlightMap
+## Why Choose SunlightMap?
 
 - **One file.** A single `SunlightMap.exe`. No installer, account, runtime download, or internet connection.
 - **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
