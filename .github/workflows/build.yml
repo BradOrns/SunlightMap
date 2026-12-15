@@ -41,6 +41,14 @@ jobs:
             SunlightMap.zip
             preview.png
 
+      - name: Share as a private draft release (Claude branches only)
+        if: startsWith(github.ref_name, 'claude/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "draft-${{ github.run_id }}" SunlightMap.zip --draft --target "${{ github.sha }}" --title "Draft build ${{ github.sha }}" --notes "Draft build for review. Not published."
+
       - name: Attach to release
         if: github.event_name == 'release'
         shell: pwsh
