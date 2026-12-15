@@ -407,9 +407,11 @@ class Sunlight : Form {
     static void Dot(Graphics g,Color c,float x,float y,float radius){
         using(var brush=new SolidBrush(c))g.FillEllipse(brush,x-radius,y-radius,2*radius,2*radius);
     }
+    // The Sun's round disc, inside its rays. The Moon is drawn at this same size.
+    const float SunRadius=15.125f, SunDisk=SunRadius*.497f;
     static void Sun(Graphics g,float x,float y){
         const int rays=12;
-        const float radius=15.125f, disk=radius*.497f;
+        const float radius=SunRadius, disk=SunDisk;
         var outline=new PointF[2*rays];
         for(int i=0;i<outline.Length;i++){
             double angle=i*Math.PI/rays;
@@ -487,11 +489,15 @@ class Sunlight : Form {
         if(nearest!=null)return PinTip(nearest,now);
         double dx=Math.Abs(x-moon.X),dy=y-moon.Y;
         dx=Math.Min(dx,660-dx);
-        if(dx*dx+dy*dy<=196)return String.Format("{0} · {1:0}% illuminated",moon.Phase,100*moon.lit)
-            +Environment.NewLine+Coordinates(moon.lat,moon.lon);
+        double moonDistance=dx*dx+dy*dy;
         dx=Math.Abs(x-SunX);dy=y-SunY;
         dx=Math.Min(dx,660-dx);
-        if(dx*dx+dy*dy>256)return "";
+        double sunDistance=dx*dx+dy*dy;
+        // Where the two overlap, the nearer centre wins.
+        if(moonDistance<=196&&(sunDistance>256||moonDistance<sunDistance))
+            return String.Format("{0} · {1:0}% illuminated",moon.Phase,100*moon.lit)
+                +Environment.NewLine+Coordinates(moon.lat,moon.lon);
+        if(sunDistance>256)return "";
         return "Sun directly overhead"+Environment.NewLine+Coordinates(sunLat,sunLon);
     }
     static string Coordinates(double lat,double lon){
@@ -524,7 +530,7 @@ class Sunlight : Form {
         return (float)Math.Atan2(MapY(next/Rad)-moon.Y,east/Rad*660/360);
     }
     void DrawMoon(Graphics g,float x,float y){
-        const float moonScale=.81f, radius=10*moonScale;
+        const float radius=SunDisk, moonScale=radius/10;
         Dot(g,Color.FromArgb(110,6,16,32),x,y,12*moonScale);
         Dot(g,C(0x243450),x,y,radius);
         // The lit half-disc faces +x, and the projected terminator is half an ellipse.
@@ -559,8 +565,9 @@ class Sunlight : Form {
             }
             for(int lat=-60;lat<=75;lat+=15)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         }
-        for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
+        // The Moon passes under the Sun: draw the Moon first so the Sun covers it.
         for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
+        for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
         for(int j=0;j<chosen.Length;j++){
             var point=chosen[j];
             if(point==null)continue;
