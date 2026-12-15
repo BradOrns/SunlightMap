@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build SunlightMap.exe
+        shell: cmd
+        run: build.cmd
+
+      - name: Run self-tests
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\SunlightMap.exe -ArgumentList '--test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Self-tests failed with exit code $($p.ExitCode)" }
+
+      - name: Package SunlightMap.zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item SunlightMap.exe, README.txt, Notices.txt dist
+          Compress-Archive -Path dist\* -DestinationPath SunlightMap.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SunlightMap
+          path: |
+            SunlightMap.zip
+            preview.png
+
+      - name: Share as a private draft release (Claude branches only)
+        if: startsWith(github.ref_name, 'claude/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "draft-${{ github.run_id }}" SunlightMap.zip --draft --target "${{ github.sha }}" --title "Draft build ${{ github.sha }}" --notes "Draft build for review. Not published."
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" SunlightMap.zip --clobber
