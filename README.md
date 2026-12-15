@@ -11,7 +11,12 @@ See where it’s daylight, where night is falling, the present location of the S
 1. Extract `SunlightMap.zip` to a folder you want to keep and double-click `Sunlight.exe`.
 2. Click a city name below the map. Type a city or country, then click a result or use the arrow keys and press **Enter**.
 3. Drag the map to move the widget. Hold **Ctrl** and scroll the mouse wheel to resize it.
-
+4. Right click over the map to check mark any of these features:
+   [✔] Start with Windows
+   [_] Always on Top
+   [_] 24-hour clocks
+5. Left click on any city's name to change it. 
+   
 Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
 
 ## Explore the map
