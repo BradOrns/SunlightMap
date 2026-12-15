@@ -410,22 +410,42 @@ class Sunlight : Form {
     // The Sun's round disc, inside its rays. The Moon is drawn at this same size.
     const float SunRadius=15.125f, SunDisk=SunRadius*.497f;
     static void Sun(Graphics g,float x,float y){
+        if(x+SunRadius<0||x-SunRadius>660)return;
         const int rays=12;
-        const float radius=SunRadius, disk=SunDisk;
         var outline=new PointF[2*rays];
         for(int i=0;i<outline.Length;i++){
             double angle=i*Math.PI/rays;
-            double r=radius*(i%2==1?.52:.98);
+            double r=i%2==1?SunRadius*.52:SunRadius*.98;
             outline[i]=new PointF(x+(float)(r*Math.Cos(angle)),y+(float)(r*Math.Sin(angle)));
         }
-        var yellow=C(0xffef00);
-        using(var fill=new SolidBrush(yellow))g.FillPolygon(fill,outline);
-        using(var border=new Pen(C(0x222122),.68f)){
+        using(var gold=new SolidBrush(C(0xffcd10)))g.FillPolygon(gold,outline);
+        using(var amber=new SolidBrush(C(0xf7a709))){
+            var face=new PointF[3];
+            face[0]=new PointF(x,y);
+            for(int i=0;i<outline.Length;i+=2){
+                face[1]=outline[i];face[2]=outline[i+1];
+                g.FillPolygon(amber,face);
+            }
+        }
+        using(var border=new Pen(C(0x102e42),.6f)){
             border.LineJoin=LineJoin.Bevel;
             g.DrawPolygon(border,outline);
         }
-        Dot(g,yellow,x,y,disk);
-        using(var ring=new Pen(C(0xf58c19),.65f))g.DrawEllipse(ring,x-disk,y-disk,2*disk,2*disk);
+        Disc(g,x,y,0xfff887,0xffce0a,0xce7300);
+    }
+
+    // Both rims are drawn inside the same outer radius, including at fractional zoom.
+    static void Disc(Graphics g,float x,float y,int center,int edge,int rim){
+        const float inner=SunDisk-.5f;
+        Dot(g,C(rim),x,y,SunDisk);
+        using(var path=new GraphicsPath()){
+            path.AddEllipse(x-inner,y-inner,2*inner,2*inner);
+            using(var fill=new PathGradientBrush(path)){
+                fill.CenterColor=C(center);
+                fill.SurroundColors=new[]{C(edge)};
+                g.FillPath(fill,path);
+            }
+        }
     }
     static bool AboveHorizon(Place p,DateTime utc){
         double dec,lon;
@@ -529,26 +549,77 @@ class Sunlight : Form {
             Math.Cos(step)-Math.Sin(lat)*Math.Sin(next));
         return (float)Math.Atan2(MapY(next/Rad)-moon.Y,east/Rad*660/360);
     }
+    // Stylized near-side geography in a unit system with a 100-unit radius.
+    // Keep the surface north-up. Only the phase mask follows the Sun.
+    static void LunarSurface(Graphics g,float diameter){
+        using(var sea=new SolidBrush(Color.FromArgb(78,13,24,41))){
+            // Oceanus Procellarum, Mare Imbrium and Mare Nubium.
+            g.FillClosedCurve(sea,new PointF[]{
+                new PointF(-89,-13),new PointF(-76,-44),new PointF(-63,-39),
+                new PointF(-54,-47),new PointF(-52,-57),new PointF(-33,-71),new PointF(-9,-62),
+                new PointF(-5,-44),new PointF(-13,-38),new PointF(-22,-25),new PointF(-42,-27),
+                new PointF(-47,-15),new PointF(-35,1),new PointF(-43,9),new PointF(-38,18),
+                new PointF(-16,24),new PointF(-13,42),new PointF(-37,43),
+                new PointF(-49,25),new PointF(-71,17),new PointF(-83,24)});
+            // Serenitatis, Tranquillitatis, Fecunditatis and Crisium.
+            g.FillEllipse(sea,3,-56,36,33);
+            g.FillClosedCurve(sea,new PointF[]{
+                new PointF(15,-18),new PointF(33,-27),new PointF(42,-22),new PointF(52,-23),
+                new PointF(59,-11),new PointF(74,-6),new PointF(69,17),
+                new PointF(53,12),new PointF(46,1),new PointF(39,-2),new PointF(23,5)});
+            g.FillEllipse(sea,69,-34,16,21);
+            g.FillEllipse(sea,-66,27,19,16);
+        }
+        // Omit subpixel relief in the compact widget.
+        if(diameter<15)return;
+        using(var rays=new Pen(Color.FromArgb(73,255,250,224),Math.Max(1.4f,58/diameter))){
+            for(int i=0;i<13;i++){
+                double angle=i*2*Math.PI/13;
+                float length=angle<Math.PI?16+i%3*4:28+i%4*9;
+                g.DrawLine(rays,-14,66,-14+length*(float)Math.Cos(angle),66+length*(float)Math.Sin(angle));
+            }
+        }
+        using(var light=new Pen(Color.FromArgb(174,255,250,227),1.8f))
+        using(var shade=new Pen(Color.FromArgb(145,17,27,43),1.8f)){
+            Crater(g,light,shade,-14,66,7,5); // Tycho
+            Crater(g,light,shade,-34,-15,6,6); // Copernicus
+            if(diameter<26)return;
+            Crater(g,light,shade,-15,-78,6,3);
+            Crater(g,light,shade,52,42,6,5);
+            Crater(g,light,shade,40,25,4,4);
+            Crater(g,light,shade,-56,58,5,3);
+            Crater(g,light,shade,20,69,5,3);
+            Crater(g,light,shade,78,28,3,5);
+            Crater(g,light,shade,-62,-19,3,4);
+            Crater(g,light,shade,1,14,3,3);
+        }
+    }
+    static void Crater(Graphics g,Pen light,Pen shade,float x,float y,float rx,float ry){
+        g.DrawArc(shade,x-rx,y-ry,2*rx,2*ry,140,180);
+        g.DrawArc(light,x-rx,y-ry,2*rx,2*ry,320,180);
+    }
     void DrawMoon(Graphics g,float x,float y){
-        const float radius=SunDisk, moonScale=radius/10;
-        Dot(g,Color.FromArgb(110,6,16,32),x,y,12*moonScale);
-        Dot(g,C(0x243450),x,y,radius);
-        // The lit half-disc faces +x, and the projected terminator is half an ellipse.
-        // Rotate both so the lit limb faces the Sun.
+        if(x+SunDisk<0||x-SunDisk>660)return;
+        Disc(g,x,y,0x465b76,0x31455e,0xb9e4ed);
+        var state=g.Save();
+        g.TranslateTransform(x,y);
+        const float unit=(SunDisk-.5f)/100;
+        g.ScaleTransform(unit,unit);
+        var surface=g.Save();
+        g.RotateTransform(MoonSunAngle()/(float)Rad);
+        // The terminator is a half ellipse whose width changes with the phase.
         var edge=new PointF[130];
         for(int k=0;k<=64;k++){
             double angle=Math.PI*k/64;
-            float dx=(float)(radius*Math.Sin(angle));
-            float dy=-(float)(radius*Math.Cos(angle));
+            float dx=100*(float)Math.Sin(angle);
+            float dy=-100*(float)Math.Cos(angle);
             edge[k]=new PointF(dx,dy);
             edge[129-k]=new PointF(dx*(float)(1-2*moon.lit),dy);
         }
-        var state=g.Save();
-        g.TranslateTransform(x,y);
-        g.RotateTransform(MoonSunAngle()/(float)Rad);
-        using(var brush=new SolidBrush(C(0xf5f5e9)))g.FillPolygon(brush,edge);
+        using(var brush=new SolidBrush(C(0xffefca)))g.FillPolygon(brush,edge);
+        g.Restore(surface);
+        LunarSurface(g,2*SunDisk*scale);
         g.Restore(state);
-        using(var pen=new Pen(C(0xc1d3e8),.9f*moonScale))g.DrawEllipse(pen,x-radius,y-radius,2*radius,2*radius);
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
