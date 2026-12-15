@@ -511,20 +511,37 @@ class Sunlight : Form {
         tips.SetToolTip(this,"");
         base.OnMouseLeave(e);
     }
+    // Map direction, in radians, of the lit limb: the start of the great circle from the
+    // sublunar point toward the subsolar point. A short step along it is projected,
+    // so the result follows the Miller stretch and crosses 180° longitude correctly.
+    float MoonSunAngle(){
+        double lat=moon.lat*Rad,sun=sunLat*Rad,dl=(sunLon-moon.lon)*Rad,step=.5*Rad;
+        double bearing=Math.Atan2(Math.Sin(dl)*Math.Cos(sun),
+            Math.Cos(lat)*Math.Sin(sun)-Math.Sin(lat)*Math.Cos(sun)*Math.Cos(dl));
+        double next=Math.Asin(Math.Sin(lat)*Math.Cos(step)+Math.Cos(lat)*Math.Sin(step)*Math.Cos(bearing));
+        double east=Math.Atan2(Math.Sin(bearing)*Math.Sin(step)*Math.Cos(lat),
+            Math.Cos(step)-Math.Sin(lat)*Math.Sin(next));
+        return (float)Math.Atan2(MapY(next/Rad)-moon.Y,east/Rad*660/360);
+    }
     void DrawMoon(Graphics g,float x,float y){
         const float moonScale=.81f, radius=10*moonScale;
         Dot(g,Color.FromArgb(110,6,16,32),x,y,12*moonScale);
         Dot(g,C(0x243450),x,y,radius);
-        // The projected terminator is half an ellipse. Mirror it after full Moon.
+        // The lit half-disc faces +x, and the projected terminator is half an ellipse.
+        // Rotate both so the lit limb faces the Sun.
         var edge=new PointF[130];
         for(int k=0;k<=64;k++){
             double angle=Math.PI*k/64;
-            float dx=(float)(radius*Math.Sin(angle))*(moon.waxing?1:-1);
-            float py=y-(float)(radius*Math.Cos(angle));
-            edge[k]=new PointF(x+dx,py);
-            edge[129-k]=new PointF(x+dx*(float)(1-2*moon.lit),py);
+            float dx=(float)(radius*Math.Sin(angle));
+            float dy=-(float)(radius*Math.Cos(angle));
+            edge[k]=new PointF(dx,dy);
+            edge[129-k]=new PointF(dx*(float)(1-2*moon.lit),dy);
         }
+        var state=g.Save();
+        g.TranslateTransform(x,y);
+        g.RotateTransform(MoonSunAngle()/(float)Rad);
         using(var brush=new SolidBrush(C(0xf5f5e9)))g.FillPolygon(brush,edge);
+        g.Restore(state);
         using(var pen=new Pen(C(0xc1d3e8),.9f*moonScale))g.DrawEllipse(pen,x-radius,y-radius,2*radius,2*radius);
     }
     protected override void OnPaint(PaintEventArgs e){
@@ -603,6 +620,18 @@ class Sunlight : Form {
         foreach(int minute in new[]{9*1440+52,17*1440+343,24*1440+88,30*1440+1140}){
             var stamp=new DateTime(2026,12,1,0,0,0,DateTimeKind.Utc).AddMinutes(minute-1440);
             if(Lunar(stamp).Phase!=phases[index++])throw new Exception("Moon phase "+stamp);
+        }
+        {
+            // The lit limb faces the Sun: the screenshot case (Sun to the lower left) and
+            // a case across 180° longitude (Sun to the right, beyond the map edge).
+            double savedLat=sunLat,savedLon=sunLon;var savedMoon=moon;
+            sunLat=-23.26;sunLon=102.74;moon=new Moon{lat=-10.72,lon=172.17,lit=.31,waxing=true};
+            double angle=MoonSunAngle()/Rad;
+            if(angle<90||angle>180)throw new Exception("Moon faces Sun "+angle);
+            sunLat=5;sunLon=-150;moon=new Moon{lat=5,lon=150,lit=.07,waxing=true};
+            angle=MoonSunAngle()/Rad;
+            if(Math.Abs(angle)>5)throw new Exception("Moon faces Sun across 180° "+angle);
+            sunLat=savedLat;sunLon=savedLon;moon=savedMoon;
         }
         string temp=Path.Combine(Path.GetTempPath(),"Sunlight-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
