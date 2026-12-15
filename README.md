@@ -1,10 +1,10 @@
-# Sunlight Map
+# SunlightMap
 
-See where it’s daylight, where night is falling, the present location of the Sun and Moon, and what time it is in up to three cities. Sunlight Map is a resizable Windows 11 desktop widget that updates every minute using your PC’s clock. It runs offline without any installer or account.
+See where it’s daylight, where night is falling, the present location of the Sun and Moon, and what time it is in up to three cities. SunlightMap is a resizable Windows 11 desktop widget that updates every minute using your PC’s clock. It runs offline without any installer or account.
 
-**[Download Sunlight Map for Windows 11](https://github.com/BradOrns/SunlightMap/releases/latest/download/SunlightMap.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
+**[Download SunlightMap for Windows 11](https://github.com/BradOrns/SunlightMap/releases/latest/download/SunlightMap.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
-![Sunlight Map showing the day and night boundary, Sun, Moon, and local clocks for Leander, London, and Tokyo](sunlight-map.png)
+![SunlightMap showing the day and night boundary, Sun, Moon, and local clocks for Leander, London, and Tokyo](sunlight-map.png)
 
 ## Get started
 
@@ -36,7 +36,7 @@ On exit, Sunlight Map saves your cities, window position, size, and display pref
 
 ## Build and test
 
-Sunlight Map uses C# and Windows Forms. The build script uses the 64-bit .NET Framework compiler included with Windows 11. It embeds the map, city data, and notices in a single executable.
+SunlightMap uses C# and Windows Forms. The build script uses the 64-bit .NET Framework compiler included with Windows 11. It embeds the map, city data, and notices in a single executable.
 
 From the source directory, run these commands in Command Prompt.
 
@@ -53,4 +53,4 @@ Map outlines and Great Lakes data come from [Natural Earth](https://www.naturale
 
 ## License
 
-Sunlight Map is released under the [MIT License](LICENSE). Third-party data keeps its own terms; see [Notices.txt](Notices.txt).
+SunlightMap is released under the [MIT License](LICENSE). Third-party data keeps its own terms; see [Notices.txt](Notices.txt).
