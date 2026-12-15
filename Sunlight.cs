@@ -409,7 +409,11 @@ class Sunlight : Form {
     }
     // The Sun's round disc, inside its rays. The Moon is drawn at this same size.
     const float SunRadius=15.125f, SunDisk=SunRadius*.497f;
-    static void Sun(Graphics g,float x,float y){
+    enum Artwork { Classic, Shaded, Detailed }
+    static Artwork ArtworkFor(int width){
+        return width<800?Artwork.Classic:width<=1200?Artwork.Shaded:Artwork.Detailed;
+    }
+    void Sun(Graphics g,float x,float y){
         if(x+SunRadius<0||x-SunRadius>660)return;
         const int rays=12;
         var outline=new PointF[2*rays];
@@ -417,6 +421,18 @@ class Sunlight : Form {
             double angle=i*Math.PI/rays;
             double r=i%2==1?SunRadius*.52:SunRadius*.98;
             outline[i]=new PointF(x+(float)(r*Math.Cos(angle)),y+(float)(r*Math.Sin(angle)));
+        }
+        if(ArtworkFor(Width)==Artwork.Classic){
+            var yellow=C(0xffef00);
+            using(var fill=new SolidBrush(yellow))g.FillPolygon(fill,outline);
+            using(var border=new Pen(C(0x222122),.68f)){
+                border.LineJoin=LineJoin.Bevel;
+                g.DrawPolygon(border,outline);
+            }
+            Dot(g,yellow,x,y,SunDisk);
+            using(var ring=new Pen(C(0xf58c19),.65f))
+                g.DrawEllipse(ring,x-SunDisk,y-SunDisk,2*SunDisk,2*SunDisk);
+            return;
         }
         using(var gold=new SolidBrush(C(0xffcd10)))g.FillPolygon(gold,outline);
         using(var amber=new SolidBrush(C(0xf7a709))){
@@ -551,7 +567,7 @@ class Sunlight : Form {
     }
     // Stylized near-side geography in a unit system with a 100-unit radius.
     // Keep the surface north-up. Only the phase mask follows the Sun.
-    static void LunarSurface(Graphics g,float diameter){
+    static void LunarSurface(Graphics g,float diameter,Artwork artwork){
         using(var sea=new SolidBrush(Color.FromArgb(78,13,24,41))){
             // Oceanus Procellarum, Mare Imbrium and Mare Nubium.
             g.FillClosedCurve(sea,new PointF[]{
@@ -571,7 +587,7 @@ class Sunlight : Form {
             g.FillEllipse(sea,-66,27,19,16);
         }
         // Omit subpixel relief in the compact widget.
-        if(diameter<15)return;
+        if(artwork==Artwork.Shaded)return;
         using(var rays=new Pen(Color.FromArgb(73,255,250,224),Math.Max(1.4f,58/diameter))){
             for(int i=0;i<13;i++){
                 double angle=i*2*Math.PI/13;
@@ -600,10 +616,15 @@ class Sunlight : Form {
     }
     void DrawMoon(Graphics g,float x,float y){
         if(x+SunDisk<0||x-SunDisk>660)return;
-        Disc(g,x,y,0x465b76,0x31455e,0xb9e4ed);
+        var artwork=ArtworkFor(Width);
+        bool classic=artwork==Artwork.Classic;
+        if(classic){
+            Dot(g,Color.FromArgb(110,6,16,32),x,y,1.2f*SunDisk);
+            Dot(g,C(0x243450),x,y,SunDisk);
+        }else Disc(g,x,y,0x465b76,0x31455e,0xb9e4ed);
         var state=g.Save();
         g.TranslateTransform(x,y);
-        const float unit=(SunDisk-.5f)/100;
+        float unit=(classic?SunDisk:SunDisk-.5f)/100;
         g.ScaleTransform(unit,unit);
         var surface=g.Save();
         g.RotateTransform(MoonSunAngle()/(float)Rad);
@@ -616,9 +637,11 @@ class Sunlight : Form {
             edge[k]=new PointF(dx,dy);
             edge[129-k]=new PointF(dx*(float)(1-2*moon.lit),dy);
         }
-        using(var brush=new SolidBrush(C(0xffefca)))g.FillPolygon(brush,edge);
+        using(var brush=new SolidBrush(C(classic?0xf5f5e9:0xffefca)))g.FillPolygon(brush,edge);
         g.Restore(surface);
-        LunarSurface(g,2*SunDisk*scale);
+        if(classic){
+            using(var pen=new Pen(C(0xc1d3e8),9f))g.DrawEllipse(pen,-100,-100,200,200);
+        }else LunarSurface(g,2*SunDisk*scale,artwork);
         g.Restore(state);
     }
     protected override void OnPaint(PaintEventArgs e){
@@ -675,6 +698,9 @@ class Sunlight : Form {
             throw new Exception("Widget outline");
     }
     void Check(){
+        if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
+           ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
+           ArtworkFor(1201)!=Artwork.Detailed)throw new Exception("Artwork width thresholds");
         var sample=new DateTime(2026,12,14);
         if(CityDate(sample,TimeSpan.FromHours(-6))!="Mon, Dec 14   (UTC-6:00)"||
            CityDate(sample,TimeSpan.FromMinutes(345))!="Mon, Dec 14   (UTC+5:45)")
