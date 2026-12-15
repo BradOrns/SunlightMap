@@ -4,7 +4,7 @@ SunlightMap is a lightweight (733KB) portable executable, resizable Windows 11 d
 
 **[Download SunlightMap for Windows 11](https://github.com/BradOrns/SunlightMap/releases/latest/download/SunlightMap.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
-![SunlightMap showing the day and night boundary, Sun, Moon, and local clocks for Leander, London, and Tokyo](sunlight-map.png)
+![SunlightMap showing the day and night boundary, Sun, Moon, and local clocks for Austin, Berlin, and Sydney](sunlight-map.png)
 
 ## Why SunlightMap
 
