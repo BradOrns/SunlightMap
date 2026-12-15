@@ -40,7 +40,7 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 
 **Sun and Moon paths** are on by default. The pale gold dashed line follows the point where the Sun is directly overhead. The silver dashed line does the same for the Moon. Each track covers the previous and next 12 hours. Arrowheads mark one-hour intervals and point in the direction of travel. They become smaller and fainter as you shrink the widget.
 
-Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently--which useful for educational purposes and demonstrating that the Moon's obit is not in line with the Sun's. The widget remembers both choices.
+Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently--which is useful for educational purposes and demonstrating that the Moon's obit is not in line with the Sun's path across the globe. The widget remembers both choices.
 
 The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
