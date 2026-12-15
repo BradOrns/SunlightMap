@@ -12,7 +12,7 @@ See where it’s daylight, where night is falling, the present location of the S
 - **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
 - **Sun and Moon.** It shows the points where the Sun and Moon are directly overhead, the Moon phase, and the percentage of the Moon that is lit.
 - **Sunrise and sunset for each city.** Hover over a city pin to see them, including midnight sun and polar night.
-- **Offline city search.** Find 7,284 cities and countries. Clocks include daylight saving time.
+- **Offline city search.** Select from 7,284 cities and countries. Clocks include daylight saving time.
 
 ## Get started
 
