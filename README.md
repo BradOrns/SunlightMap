@@ -8,7 +8,7 @@ SunlightMap is a lightweight (733KB) portable executable, resizable Windows 11 d
 
 ## Why SunlightMap
 
-- **One file.** A single `Sunlight.exe`. No installer, account, runtime download, or internet connection.
+- **One file.** A single `SunlightMap.exe`. No installer, account, runtime download, or internet connection.
 - **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
 - **Sun and Moon.** It shows the points where the Sun and Moon are directly overhead, the Moon phase, and the percentage of the Moon that is lit.
 - **Sunrise and sunset for each city.** Hover over a city pin to see them, including midnight sun and polar night.
@@ -17,7 +17,7 @@ SunlightMap is a lightweight (733KB) portable executable, resizable Windows 11 d
 ## Get started
 
 1. Extract `SunlightMap.zip` to a folder that you will keep.
-2. Double-click `Sunlight.exe`.
+2. Double-click `SunlightMap.exe`.
 3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
 4. Click a city name below the map.
 5. Type a city or country name.
@@ -46,7 +46,7 @@ The right-click menu also has **Reset size**, **Minimize**, and **Exit**.
 
 On exit, SunlightMap saves your settings in `%LOCALAPPDATA%\SunlightMap\widget.txt`. To restore the defaults, close the widget and delete that file.
 
-**Start with Windows** is off by default. Enabling it creates a shortcut in your Windows Startup folder. Turn it off before moving or deleting `Sunlight.exe`, then turn it on again from the new location if desired.
+**Start with Windows** is off by default. Enabling it creates a shortcut in your Windows Startup folder. Turn it off before moving or deleting `SunlightMap.exe`, then turn it on again from the new location if desired.
 
 ## Build and test
 
@@ -61,7 +61,7 @@ build.cmd
 To run the self-tests, run:
 
 ```bat
-Sunlight.exe --test
+SunlightMap.exe --test
 ```
 
 The self-tests check the map projection, solar and lunar calculations, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png` to the working directory and use a temporary folder for the shortcut test.
