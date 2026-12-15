@@ -1,0 +1,705 @@
+using System;
+using System.Linq;
+using System.Text;
+using System.IO;
+using System.Reflection;
+using System.Globalization;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+
+class Sunlight : Form {
+    const int CityFontSize=14, MapHeight=355, WidgetHeight=MapHeight+70;
+    const double Rad=Math.PI/180;
+    static string[] Lines(string file) {
+        using(var r=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(file)))
+            return r.ReadToEnd().Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+    }
+    static string Key(string name) {
+        return new string(name.ToLowerInvariant().Normalize(NormalizationForm.FormD).Where(char.IsLetterOrDigit).ToArray());
+    }
+    class Place {
+        public string name, country, code, region, zone, cityKey, countryKey, id, iso;
+        public bool capital;
+        public float lat, lon;
+        public TimeZoneInfo tz;
+        public float X {get{return 330+lon*660/360;}}
+        public float Y {get{return Math.Max(6f,Math.Min(MapHeight-6f,MapY(lat)));}}
+        public DateTime solarDate;
+        public DateTime? sunrise,sunset;
+        public Place(string line) {
+            var p=line.Split('|');
+            name=p[0]; country=p[1]; code=p[2]; iso=p[3].ToLowerInvariant(); region=p[4];
+            lat=int.Parse(p[5])/100f; lon=int.Parse(p[6])/100f;
+            zone=p[7]; capital=p[8]=="1"; id=String.Join("|",p.Take(7));
+            cityKey=Key(name); countryKey=Key(country);
+        }
+        public string Label {get{return name+", "+(code=="US" && region.Length==2?region:code);}}
+        public override string ToString(){return name+"  ·  "+(region.Length>0&&region!=name?region+", ":"")+country;}
+        public int Rank(string q) {
+            if(cityKey==q)return 0;
+            if(countryKey==q||iso==q||code.ToLowerInvariant()==q)return capital?1:3;
+            if(cityKey.StartsWith(q,StringComparison.Ordinal))return 2;
+            if(countryKey.StartsWith(q,StringComparison.Ordinal))return capital?3:4;
+            return 9;
+        }
+    }
+    Place[] places=Lines("places").Select(s=>new Place(s)).ToArray(), chosen=new Place[3];
+    IEnumerable<Place> Matches(string input) {
+        string q=Key(input);
+        switch(q){
+            case "uk":case "britain":case "england":q="unitedkingdom";break;
+            case "america":case "unitedstates":q="usa";break;
+            case "nyc":case "newyorkcity":q="newyork";break;
+            case "kiev":q="kyiv";break;
+            case "uae":q="unitedarabemirates";break;
+        }
+        if(q.Length==0)return Enumerable.Empty<Place>();
+        return places.Select(p=>new{p,r=p.Rank(q)}).Where(a=>a.r<9).OrderBy(a=>a.r).Select(a=>a.p);
+    }
+    // Solar coordinates from mean longitude, anomaly, and obliquity near J2000.
+    static void Solar(DateTime utc,out double lat,out double lon) {
+        double d=(utc-new DateTime(2000,1,1,12,0,0,DateTimeKind.Utc)).TotalDays;
+        double l=(280.460+.9856474*d)%360, g=(357.528+.9856003*d)*Rad;
+        double e=(23.439-.0000004*d)*Rad, a=(l+1.915*Math.Sin(g)+.020*Math.Sin(2*g))*Rad;
+        double ra=Math.Atan2(Math.Cos(e)*Math.Sin(a),Math.Cos(a))/Rad;
+        lat=Math.Asin(Math.Sin(e)*Math.Sin(a))/Rad;
+        lon=((ra-l-utc.TimeOfDay.TotalHours*15+1800)%360)-180;
+    }
+    // Miller cylindrical projection, with the visible latitude range cropped.
+    const double North=80,South=-72;
+    static double Miller(double latitude){
+        return 1.25*Math.Log(Math.Tan(Math.PI/4+.4*latitude*Rad));
+    }
+    static readonly double TopY=Miller(North),SpanY=TopY-Miller(South);
+    const int W=1800;
+    static readonly int H=(int)Math.Round(W*SpanY/(2*Math.PI));
+    static float MapY(double latitude){
+        return (float)(MapHeight*(TopY-Miller(latitude))/SpanY);
+    }
+    static double LatitudeRadians(double fraction){
+        return 1.25*Math.Atan(Math.Sinh(.8*(TopY-fraction*SpanY)));
+    }
+    byte[] mask=new byte[W*H];
+    Bitmap world=new Bitmap(W,H,PixelFormat.Format32bppRgb);
+    int[] pixels=new int[W*H];
+    double sunLat,sunLon;
+    float SunX {get{return (float)(330+sunLon*660/360);}}
+    float SunY {get{return MapY(sunLat);}}
+    // Truncated lunar periodic series (Meeus, Astronomical Algorithms, ch. 47).
+    struct Moon {
+        public double lat,lon,lit;
+        public bool waxing;
+        public float X {get{return (float)(330+lon*660/360);}}
+        public float Y {get{return MapY(lat);}}
+        public string Phase {get{
+            if(lit<.005)return "New Moon";
+            if(lit>.995)return "Full Moon";
+            if(Math.Abs(lit-.5)<.01)return waxing?"First quarter":"Last quarter";
+            return (waxing?"Waxing":"Waning")+(lit<.5?" crescent":" gibbous");
+        }}
+    }
+    Moon moon;
+    static double SinD(double deg){return Math.Sin(deg*Rad);}
+    static Moon Lunar(DateTime utc){
+        double days=(utc-new DateTime(2000,1,1,12,0,0,DateTimeKind.Utc)).TotalDays;
+        double t=(days+69.184/86400)/36525;
+        double l=218.316448+481267.881234*t-.001579*t*t;
+        double d=297.850192+445267.111403*t-.001882*t*t;
+        double m=357.529109+35999.050291*t-.000154*t*t;
+        double p=134.963396+477198.867506*t+.008741*t*t;
+        double f=93.272095+483202.017523*t-.003654*t*t;
+        double lambda=l+6.288774*SinD(p)+1.274027*SinD(2*d-p)+.658314*SinD(2*d)
+            +.213618*SinD(2*p)-.185116*SinD(m)-.114332*SinD(2*f)
+            +.058793*SinD(2*d-2*p)+.057066*SinD(2*d-m-p)+.053322*SinD(2*d+p)
+            +.045758*SinD(2*d-m)-.040923*SinD(m-p)-.03472*SinD(d)
+            -.030383*SinD(m+p)+.015327*SinD(2*d-2*f)-.012528*SinD(p+2*f)
+            +.01098*SinD(p-2*f)+.010675*SinD(4*d-p)+.010034*SinD(3*p);
+        double beta=5.128122*SinD(f)+.280602*SinD(p+f)+.277693*SinD(p-f)
+            +.173237*SinD(2*d-f)+.055413*SinD(2*d-p+f)+.046271*SinD(2*d-p-f)
+            +.032573*SinD(2*d+f)+.017198*SinD(2*p+f)+.009266*SinD(2*d+p-f)
+            +.008822*SinD(2*p-f)+.008216*SinD(2*d-m-f);
+        double tilt=(23.439291-.013004*t)*Rad;
+        double ra=Math.Atan2(SinD(lambda)*Math.Cos(tilt)-Math.Tan(beta*Rad)*Math.Sin(tilt),
+                             Math.Cos(lambda*Rad))/Rad;
+        double dec=Math.Asin(SinD(beta)*Math.Cos(tilt)+Math.Cos(beta*Rad)*Math.Sin(tilt)*SinD(lambda))/Rad;
+        double sidereal=(280.46061837+360.98564736629*days+.000387933*t*t)%360;
+        double elong=lambda-(280.46646+36000.76983*t+1.9146*SinD(m)+.02*SinD(2*m));
+        double c=Math.Cos(elong*Rad)*Math.Cos(beta*Rad);
+        // Account for the Moon's distance as a fraction of the Earth-Sun distance.
+        const double r=.00257;
+        return new Moon{lat=dec,lon=(ra-sidereal+900)%360-180,
+            lit=(1+(r-c)/Math.Sqrt(1-2*r*c+r*r))/2,waxing=SinD(elong)>0};
+    }
+    static IEnumerable<PointF[]> Outlines(string layer){
+        foreach(string ring in Lines(layer)){
+            var v=ring.Split(' ').Select(int.Parse).ToArray();
+            var points=new PointF[v.Length/2];
+            for(int i=0;i<points.Length;i++)
+                points[i]=new PointF(W/2+v[i*2]/20f,MapY(v[i*2+1]/100.0)*H/MapHeight);
+            yield return points;
+        }
+    }
+    void Coast() {
+        using(var b=new Bitmap(W,H))
+        using(var g=Graphics.FromImage(b)){
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            foreach(var polygon in Outlines("land"))g.FillPolygon(Brushes.White,polygon);
+            // Alternate fill preserves the islands within each lake.
+            using(var water=new GraphicsPath(FillMode.Alternate)){
+                foreach(var polygon in Outlines("lakes"))water.AddPolygon(polygon);
+                g.CompositingMode=CompositingMode.SourceCopy;
+                g.FillPath(Brushes.Transparent,water);
+            }
+            var data=b.LockBits(new Rectangle(0,0,W,H),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+            Marshal.Copy(data.Scan0,pixels,0,pixels.Length); b.UnlockBits(data);
+            for(int i=0;i<mask.Length;i++)mask[i]=(byte)(pixels[i]>>24);
+        }
+    }
+    static int Mix(int a,int b,int t) {
+        int u=256-t;
+        return (int)((((long)(a&0xff00ff)*u+(long)(b&0xff00ff)*t)>>8)&0xff00ff)|
+            ((((a&0xff00)*u+(b&0xff00)*t)>>8)&0xff00);
+    }
+    void Light(DateTime utc) {
+        Solar(utc,out sunLat,out sunLon);
+        moon=Lunar(utc);
+        var cos=new double[W];
+        for(int x=0;x<W;x++)cos[x]=Math.Cos(((x+.5)/5-180-sunLon)*Rad)*Math.Cos(sunLat*Rad);
+        int[] sea=new int[2001],land=new int[2001];
+        for(int i=-1000;i<=1000;i++){
+            int t=Math.Min(256,Math.Max(0,(i+200)*256/270)),h=Math.Max(0,i*256/1000);
+            int rim=Math.Max(0,185-Math.Abs(i)*34);
+            sea[i+1000]=Mix(Mix(0x0a152b,Mix(0x17506b,0x30869a,h),t),0xffc76e,rim);
+            land[i+1000]=Mix(Mix(0x354969,Mix(0x7aa599,0xb0c6ad,h),t),0xffd18a,rim);
+        }
+        for(int y=0;y<H;y++){
+            double phi=LatitudeRadians((y+.5)/H),a=Math.Sin(phi)*Math.Sin(sunLat*Rad),b=Math.Cos(phi);
+            for(int x=0;x<W;x++){
+                int k=y*W+x,j=1000+(int)(1000*(a+b*cos[x]));
+                pixels[k]=Mix(sea[j],land[j],mask[k]);
+            }
+        }
+        var data=world.LockBits(new Rectangle(0,0,W,H),ImageLockMode.WriteOnly,world.PixelFormat);
+        Marshal.Copy(pixels,0,data.Scan0,pixels.Length);world.UnlockBits(data);
+    }
+    static Color C(int n){return Color.FromArgb(n>>16,(n>>8)&255,n&255);}
+    Color[] colors={C(0xffba57),C(0x57e5e1),C(0xf992b9)};
+    TextBox[] boxes=new TextBox[3];
+    ListBox list=new ListBox();
+    Label focusTarget=new Label();
+    Timer timer=new Timer{Interval=1000};
+    ToolTip tips=new ToolTip();
+    string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SunlightMap","widget.txt");
+    bool updating,format24;
+    int edit=-1;
+    float scale;
+    DateTime now;
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
+    static Font Face(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+    public Sunlight(bool test) {
+        Text="Sunlight Map"; FormBorderStyle=FormBorderStyle.None; DoubleBuffered=true;
+        StartPosition=FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None;
+        BackColor=C(0x101d30); ForeColor=C(0xf2f7ff); KeyPreview=true;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Coast();
+        var area=Screen.PrimaryScreen.WorkingArea;
+        int width=720;
+        using(var g=CreateGraphics())width=(int)(width*g.DpiX/96);
+        string[] defaults={"Leander","London","Tokyo"};
+        for(int i=0;i<3;i++)chosen[i]=Matches(defaults[i]).First();
+        Location=new Point(area.Right-width-24,area.Top+24);
+        if(!test)try{
+            var v=File.ReadAllLines(path);
+            if(v.Length>=8){
+                width=int.Parse(v[0]); Location=new Point(int.Parse(v[1]),int.Parse(v[2]));
+                TopMost=v[3]=="1";format24=v[4]=="1";
+                for(int i=0;i<3;i++)chosen[i]=places.FirstOrDefault(p=>p.id==v[5+i]);
+            }
+        }catch(Exception){}
+        focusTarget.Size=new Size(1,1);Controls.Add(focusTarget);
+        for(int i=0;i<3;i++){
+            int n=i;
+            var b=boxes[i]=new TextBox{BorderStyle=BorderStyle.None,BackColor=BackColor,ForeColor=ForeColor,MaxLength=64,AccessibleName="City or country "+(i+1)};
+            Controls.Add(b);
+            b.Enter+=delegate{if(edit>=0&&edit!=n){int last=edit;edit=-1;RestoreText(last);list.Hide();}edit=n;BeginInvoke((Action)(()=>b.SelectAll()));};
+            b.TextChanged+=delegate{if(!updating&&edit==n)Suggest(n);};
+            b.KeyDown+=(o,e)=>{
+                if(e.KeyCode==Keys.Escape){Finish(n,chosen[n]);}
+                else if(e.KeyCode==Keys.Enter){Commit(n);}
+                else if(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down){
+                    if(!list.Visible)Suggest(n);
+                    if(list.Items.Count>0)list.SelectedIndex=Math.Max(0,Math.Min(list.Items.Count-1,list.SelectedIndex+(e.KeyCode==Keys.Down?1:-1)));
+                }else return;
+                e.SuppressKeyPress=true;
+            };
+            b.Leave+=delegate{BeginInvoke((Action)(()=>{if(edit==n&&!list.Focused&&!b.Focused)Commit(n);}));};
+            tips.SetToolTip(b,"Type a city or country. Enter selects, Esc cancels. Clear to remove.");
+            RestoreText(n);
+        }
+        list.BackColor=C(0x213651);list.ForeColor=ForeColor;list.BorderStyle=BorderStyle.None;
+        list.Visible=false; list.TabStop=false;list.IntegralHeight=false;
+        list.MouseDown+=(o,e)=>{int k=list.IndexFromPoint(e.Location);if(k>=0&&edit>=0&&list.Items[k] is Place)Finish(edit,(Place)list.Items[k]);};
+        Controls.Add(list);list.BringToFront();
+        Fit(width);
+        RefreshTime();
+        if(!test){timer.Tick+=delegate{RefreshTime();};timer.Start();}
+        if(!test)FormClosing+=delegate{if(edit>=0)Commit(edit);Save();};
+        Deactivate+=delegate{if(edit>=0)Commit(edit);};
+        Shown+=delegate{ActiveControl=null;};
+    }
+    void Save(){
+        if(WindowState!=FormWindowState.Normal)return;
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllLines(path,new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}.Concat(chosen.Select(p=>p==null?"":p.id)));
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    void RestoreText(int i){
+        updating=true;boxes[i].Text=chosen[i]==null?"":chosen[i].Label;boxes[i].SelectionStart=0;updating=false;
+    }
+    void Finish(int n,Place p){
+        edit=-1;list.Hide();chosen[n]=p;RestoreText(n);ActiveControl=null;Invalidate();
+    }
+    void Commit(int n){
+        if(edit!=n)return;
+        if(string.IsNullOrWhiteSpace(boxes[n].Text))Finish(n,null);
+        else Finish(n,list.Visible&&list.SelectedItem is Place?(Place)list.SelectedItem:chosen[n]);
+    }
+    void Suggest(int i){
+        var found=Matches(boxes[i].Text).Take(80).ToArray();
+        list.BeginUpdate();list.Items.Clear();list.Items.AddRange(found);
+        if(found.Length==0)list.Items.Add(boxes[i].Text.Trim()==""?"Enter to clear":"No match · try a nearby city");
+        list.SelectedIndex=0;list.EndUpdate();
+        int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
+        list.SetBounds(Math.Min(i*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
+        list.Show();list.BringToFront();
+    }
+    void RefreshTime(){
+        var t=DateTime.UtcNow;
+        bool changed=t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
+        now=t;
+        if(changed){
+            Light(t);Invalidate();
+            if(tips.GetToolTip(this).Length>0)UpdateMapTip(PointToClient(MousePosition));
+        }
+    }
+    int S(int x){return (int)Math.Round(x*scale);}
+    void SetWidgetFont(Control control,float size){
+        var old=control.Font;
+        var next=Face(size);
+        if(old.Equals(next)){next.Dispose();return;}
+        control.Font=next;
+        if(old!=Font)old.Dispose();
+    }
+    void Fit(int width){
+        var r=Screen.FromPoint(Location).WorkingArea;
+        width=Math.Min(Math.Max(450,width),Math.Min(r.Width,(int)(r.Height*660.0/WidgetHeight)));
+        scale=width/660f;
+        Size=new Size(width,S(WidgetHeight));
+        using(var outline=Rounded(Width,Height,S(15)))Region=new Region(outline);
+        Location=new Point(Math.Max(r.Left,Math.Min(Left,r.Right-Width)),Math.Max(r.Top,Math.Min(Top,r.Bottom-Height)));
+        foreach(var b in boxes){
+            SetWidgetFont(b,CityFontSize*scale);
+            b.SetBounds(S(Array.IndexOf(boxes,b)*220+27),S(MapHeight+6),S(187),S(19));
+        }
+        SetWidgetFont(list,14*scale);
+        Invalidate();
+    }
+    protected override void OnMouseWheel(MouseEventArgs e){
+        ResizeFromWheel(e.Delta,ModifierKeys);
+    }
+    void ResizeFromWheel(int delta,Keys keys){
+        if((keys & Keys.Control)==0 || delta==0)return;
+        if(edit>=0)Commit(edit);
+        var origin=Location;
+        int old=Width,oldHeight=Height;
+        Fit((int)(Width*Math.Pow(1.1,delta/120.0)));
+        if(Width!=old){Left=origin.X+(old-Width)/2;Top=origin.Y+(oldHeight-Height)/2;Fit(Width);}
+    }
+    static GraphicsPath Rounded(float w,float h,float radius){
+        var outline=new GraphicsPath();
+        float d=2*radius;
+        outline.AddArc(0,0,d,d,180,90);
+        outline.AddArc(w-d,0,d,d,270,90);
+        outline.AddArc(w-d,h-d,d,d,0,90);
+        outline.AddArc(0,h-d,d,d,90,90);
+        outline.CloseFigure();
+        return outline;
+    }
+    const string ShortcutDescription="Sunlight Map – launch at sign-in";
+    static bool StartupShortcut(string folder,bool? enable=null){
+        if(String.IsNullOrEmpty(folder))throw new IOException("The Startup folder is unavailable.");
+        string file=Path.Combine(folder,"Sunlight Map.lnk");
+        if(!File.Exists(file)&&enable!=true)return false;
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+        try{
+            dynamic link=shell.CreateShortcut(file);
+            try{
+                if(File.Exists(file)){
+                    if(link.Description!=ShortcutDescription)
+                        throw new IOException("A different shortcut named Sunlight Map already exists in Startup.");
+                    if(!enable.HasValue)
+                        return String.Equals((string)link.TargetPath,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase);
+                }
+                if(enable==true){
+                    Directory.CreateDirectory(folder);
+                    link.TargetPath=Application.ExecutablePath;
+                    link.WorkingDirectory=Application.StartupPath;
+                    link.Description=ShortcutDescription;
+                    link.Arguments="";
+                    link.Save();
+                    return true;
+                }
+            }finally{Marshal.FinalReleaseComObject(link);}
+        }finally{Marshal.FinalReleaseComObject(shell);}
+        File.Delete(file);
+        return false;
+    }
+    ToolStripMenuItem StartupItem(string folder){
+        var item=new ToolStripMenuItem("Start with Windows");
+        try{item.Checked=StartupShortcut(folder);}
+        catch(Exception ex){item.Enabled=false;item.ToolTipText=ex.Message;}
+        item.Click+=delegate{
+            try{
+                bool enabled=!item.Checked;
+                StartupShortcut(folder,enabled);
+                item.Checked=StartupShortcut(folder);
+                if(item.Checked!=enabled)throw new IOException("The shortcut change could not be verified.");
+            }catch(Exception ex){
+                MessageBox.Show(this,"Could not change Start with Windows. "+ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+        };
+        return item;
+    }
+    protected override void OnMouseDown(MouseEventArgs e){
+        if(edit>=0)Commit(edit);
+        if(e.Button==MouseButtons.Right){
+            var menu=new ContextMenuStrip();
+            menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
+            menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Invalidate();}){Checked=TopMost});
+            menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Invalidate();}){Checked=format24});
+            menu.Items.Add("Reset size",null,delegate{Fit(720);});
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Minimize",null,delegate{Save();WindowState=FormWindowState.Minimized;});
+            menu.Items.Add("Exit",null,delegate{Close();});
+            menu.Closed+=delegate{BeginInvoke((Action)menu.Dispose);};menu.Show(this,e.Location);return;
+        }
+        if(e.Button!=MouseButtons.Left)return;
+        if(e.Y>=S(MapHeight)){boxes[Math.Min(2,e.X*3/Width)].Focus();return;}
+        ReleaseCapture();SendMessage(Handle,0xA1,2,0);
+    }
+    static string CityDate(DateTime local,TimeSpan off){
+        return local.ToString("ddd, MMM d",CultureInfo.InvariantCulture)+"   (UTC"+
+            (off<TimeSpan.Zero?"-":"+")+off.Duration().ToString(@"h\:mm",CultureInfo.InvariantCulture)+")";
+    }
+    void CityLine(Graphics g,int index,int line,string text,Color color){
+        var b=boxes[index];
+        var bounds=new Rectangle(b.Left,b.Top+line*b.Font.Height,b.Width,b.Font.Height);
+        TextRenderer.DrawText(g,text,b.Font,bounds,color,
+            TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
+    }
+    static void Dot(Graphics g,Color c,float x,float y,float radius){
+        using(var brush=new SolidBrush(c))g.FillEllipse(brush,x-radius,y-radius,2*radius,2*radius);
+    }
+    static void Sun(Graphics g,float x,float y){
+        const int rays=12;
+        const float radius=15.125f, disk=radius*.497f;
+        var outline=new PointF[2*rays];
+        for(int i=0;i<outline.Length;i++){
+            double angle=i*Math.PI/rays;
+            double r=radius*(i%2==1?.52:.98);
+            outline[i]=new PointF(x+(float)(r*Math.Cos(angle)),y+(float)(r*Math.Sin(angle)));
+        }
+        var yellow=C(0xffef00);
+        using(var fill=new SolidBrush(yellow))g.FillPolygon(fill,outline);
+        using(var border=new Pen(C(0x222122),.68f)){
+            border.LineJoin=LineJoin.Bevel;
+            g.DrawPolygon(border,outline);
+        }
+        Dot(g,yellow,x,y,disk);
+        using(var ring=new Pen(C(0xf58c19),.65f))g.DrawEllipse(ring,x-disk,y-disk,2*disk,2*disk);
+    }
+    static bool AboveHorizon(Place p,DateTime utc){
+        double dec,lon;
+        Solar(utc,out dec,out lon);
+        // Standard apparent sunrise includes refraction and the Sun's radius.
+        return SinD(p.lat)*SinD(dec)+Math.Cos(p.lat*Rad)*Math.Cos(dec*Rad)*
+            Math.Cos((p.lon-lon)*Rad)>=SinD(-.833);
+    }
+    static void UpdateEvents(Place p,DateTime date){
+        if(p.solarDate==date)return;
+        p.sunrise=p.sunset=null;
+        // Search in UTC to cover local days with offset changes or skipped midnight.
+        var midnight=DateTime.SpecifyKind(date,DateTimeKind.Utc);
+        var start=midnight.AddHours(-14).AddMinutes(-1);
+        var end=midnight.AddHours(38);
+        bool up=AboveHorizon(p,start);
+        for(var t=start.AddMinutes(1);t<=end;t=t.AddMinutes(1)){
+            bool next=AboveHorizon(p,t);
+            if(next==up)continue;
+            up=next;
+            var left=t.AddMinutes(-1);
+            var right=t;
+            for(int step=0;step<8;step++){
+                var mid=left.AddTicks((right-left).Ticks/2);
+                if(AboveHorizon(p,mid)==up)right=mid;
+                else left=mid;
+            }
+            var local=TimeZoneInfo.ConvertTimeFromUtc(right,p.tz);
+            if(local.Date!=date)continue;
+            var rounded=TimeZoneInfo.ConvertTimeFromUtc(local.Second>=30?t:t.AddMinutes(-1),p.tz);
+            if(up)p.sunrise=rounded;
+            else p.sunset=rounded;
+            if(p.sunrise.HasValue && p.sunset.HasValue)break;
+        }
+        p.solarDate=date;
+    }
+    string PinTip(Place p,DateTime utc){
+        if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
+        catch(TimeZoneNotFoundException){return p.Label+" · Time zone unavailable";}
+        var date=TimeZoneInfo.ConvertTimeFromUtc(utc,p.tz).Date;
+        UpdateEvents(p,date);
+        var culture=CultureInfo.InvariantCulture;
+        string fmt=format24?"HH:mm":"h:mm tt";
+        string heading=p.Label+" · "+date.ToString("ddd, MMM d",culture);
+        if(p.lat>North)heading+=Environment.NewLine+"North of map area";
+        if(p.lat<South)heading+=Environment.NewLine+"South of map area";
+        if(!p.sunrise.HasValue && !p.sunset.HasValue)
+            return heading+Environment.NewLine+(AboveHorizon(p,utc)?"Midnight sun":"Polar night");
+        return heading+Environment.NewLine+"Sunrise   "+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+
+            Environment.NewLine+"Sunset    "+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
+    }
+    string MapTip(float x,float y){
+        if(y<0||y>=MapHeight||x<0||x>=660)return "";
+        Place nearest=null;
+        double best=100;
+        foreach(var p in chosen){
+            if(p==null)continue;
+            double distance=(x-p.X)*(x-p.X)+(y-p.Y)*(y-p.Y);
+            if(distance<=best){nearest=p;best=distance;}
+        }
+        if(nearest!=null)return PinTip(nearest,now);
+        double dx=Math.Abs(x-moon.X),dy=y-moon.Y;
+        dx=Math.Min(dx,660-dx);
+        if(dx*dx+dy*dy<=196)return String.Format("{0} · {1:0}% illuminated",moon.Phase,100*moon.lit)
+            +Environment.NewLine+Coordinates(moon.lat,moon.lon);
+        dx=Math.Abs(x-SunX);dy=y-SunY;
+        dx=Math.Min(dx,660-dx);
+        if(dx*dx+dy*dy>256)return "";
+        return "Sun directly overhead"+Environment.NewLine+Coordinates(sunLat,sunLon);
+    }
+    static string Coordinates(double lat,double lon){
+        return String.Format(CultureInfo.InvariantCulture,
+            "Lat. {0:F2}° {1}   Long. {2:F2}° {3}",
+            Math.Abs(lat),lat<0?"S":"N",Math.Abs(lon),lon<0?"W":"E");
+    }
+    protected override void OnMouseMove(MouseEventArgs e){
+        base.OnMouseMove(e);
+        UpdateMapTip(e.Location);
+    }
+    void UpdateMapTip(Point location){
+        string tip=MapTip(location.X/scale,location.Y/scale);
+        if(tips.GetToolTip(this)!=tip)tips.SetToolTip(this,tip);
+    }
+    protected override void OnMouseLeave(EventArgs e){
+        tips.SetToolTip(this,"");
+        base.OnMouseLeave(e);
+    }
+    void DrawMoon(Graphics g,float x,float y){
+        const float moonScale=.81f, radius=10*moonScale;
+        Dot(g,Color.FromArgb(110,6,16,32),x,y,12*moonScale);
+        Dot(g,C(0x243450),x,y,radius);
+        // The projected terminator is half an ellipse. Mirror it after full Moon.
+        var edge=new PointF[130];
+        for(int k=0;k<=64;k++){
+            double angle=Math.PI*k/64;
+            float dx=(float)(radius*Math.Sin(angle))*(moon.waxing?1:-1);
+            float py=y-(float)(radius*Math.Cos(angle));
+            edge[k]=new PointF(x+dx,py);
+            edge[129-k]=new PointF(x+dx*(float)(1-2*moon.lit),py);
+        }
+        using(var brush=new SolidBrush(C(0xf5f5e9)))g.FillPolygon(brush,edge);
+        using(var pen=new Pen(C(0xc1d3e8),.9f*moonScale))g.DrawEllipse(pen,x-radius,y-radius,2*radius,2*radius);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        var muted=C(0xadbed3);
+        var state=g.Save();
+        using(var map=Rounded(660,MapHeight,15))g.SetClip(map,CombineMode.Intersect);
+        g.InterpolationMode=InterpolationMode.HighQualityBilinear;
+        g.DrawImage(world,new Rectangle(0,0,660,MapHeight));
+        using(var pen=new Pen(Color.FromArgb(28,255,255,255),.7f)){
+            for(int lon=-165;lon<180;lon+=15){
+                float x=(lon+180)*660f/360;
+                g.DrawLine(pen,x,0,x,MapHeight);
+            }
+            for(int lat=-60;lat<=75;lat+=15)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
+        }
+        for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
+        for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
+        for(int j=0;j<chosen.Length;j++){
+            var point=chosen[j];
+            if(point==null)continue;
+            float px=point.X,py=point.Y;
+            Dot(g,BackColor,px,py,6);Dot(g,colors[j],px,py,4);Dot(g,BackColor,px,py,1.5f);
+        }
+        g.Restore(state);
+        using(var pen=new Pen(C(0x2a3b52),.7f)){
+            g.DrawLine(pen,220,MapHeight+10,220,MapHeight+60);g.DrawLine(pen,440,MapHeight+10,440,MapHeight+60);
+        }
+        for(int i=0;i<3;i++)Dot(g,colors[i],i*220+15,MapHeight+16,4);
+        g.ResetTransform();
+        for(int i=0;i<3;i++){
+            var p=chosen[i];
+            if(p==null){CityLine(g,i,1,"+  City or country",muted);continue;}
+            if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
+            catch(TimeZoneNotFoundException){CityLine(g,i,1,"Zone unavailable",muted);continue;}
+            var local=TimeZoneInfo.ConvertTimeFromUtc(now,p.tz);
+            CityLine(g,i,1,local.ToString(format24?"HH:mm":"h:mm tt",CultureInfo.InvariantCulture),ForeColor);
+            CityLine(g,i,2,CityDate(local,p.tz.GetUtcOffset(now)),muted);
+        }
+    }
+    [STAThread] static void Main(string[] args){
+        SetProcessDPIAware();Application.EnableVisualStyles();
+        bool test=args.Contains("--test");
+        using(var app=new Sunlight(test)){
+            if(!test){Application.Run(app);return;}
+            app.Check();
+        }
+    }
+    void CheckCorners(){
+        if(Region.IsVisible(0,0)||Region.IsVisible(Width-1,0)||Region.IsVisible(0,Height-1)||
+           Region.IsVisible(Width-1,Height-1)||!Region.IsVisible(Width/2,1)||Height!=S(WidgetHeight))
+            throw new Exception("Widget outline");
+    }
+    void Check(){
+        var sample=new DateTime(2026,12,14);
+        if(CityDate(sample,TimeSpan.FromHours(-6))!="Mon, Dec 14   (UTC-6:00)"||
+           CityDate(sample,TimeSpan.FromMinutes(345))!="Mon, Dec 14   (UTC+5:45)")
+            throw new Exception("City date format");
+        if(Math.Abs(MapY(North))>.001||Math.Abs(MapY(South)-MapHeight)>.001||
+           Math.Abs(660*SpanY/(2*Math.PI)-MapHeight)>.5)throw new Exception("Miller extent");
+        for(int lat=-72;lat<=80;lat++)
+            if(Math.Abs(LatitudeRadians(MapY(lat)/(double)MapHeight)/Rad-lat)>.0001)
+                throw new Exception("Miller inverse");
+        foreach(var lake in new[]{new PointF(-87.3f,47.5f),new PointF(-77.7f,43.7f),new PointF(-82.5f,44.7f),
+                                   new PointF(-81.3f,42.1f),new PointF(-86.9f,43.9f)})
+            if(mask[(int)(MapY(lake.Y)*H/MapHeight)*W+(int)((180+lake.X)*5)]>100)
+                throw new Exception("Lake missing "+lake);
+        if(mask[(int)(MapY(43.9)*H/MapHeight)*W+475]<150)throw new Exception("Michigan peninsula missing");
+        if(places.Any(p=>p.Y<6||p.Y>MapHeight-6))throw new Exception("Pin outside map");
+        var reference=Lunar(new DateTime(1992,4,12,0,0,0,DateTimeKind.Utc));
+        if(Math.Abs(reference.lat-13.77)>.1||Math.Abs(reference.lon+65.75)>.1)
+            throw new Exception("Lunar position");
+        var phases=new[]{"New Moon","First quarter","Full Moon","Last quarter"};
+        int index=0;
+        foreach(int minute in new[]{9*1440+52,17*1440+343,24*1440+88,30*1440+1140}){
+            var stamp=new DateTime(2026,12,1,0,0,0,DateTimeKind.Utc).AddMinutes(minute-1440);
+            if(Lunar(stamp).Phase!=phases[index++])throw new Exception("Moon phase "+stamp);
+        }
+        string temp=Path.Combine(Path.GetTempPath(),"Sunlight-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try{
+            using(var item=StartupItem(temp)){
+                if(item.Checked||!item.Enabled)throw new Exception("Unexpected initial startup state");
+                item.PerformClick();
+                if(!item.Checked)throw new Exception("Startup enable");
+            }
+            using(var item=StartupItem(temp)){
+                if(!item.Checked)throw new Exception("Startup state did not persist");
+                item.PerformClick();
+                if(item.Checked||Directory.GetFiles(temp).Length!=0)throw new Exception("Startup disable");
+            }
+        }finally{
+            File.Delete(Path.Combine(temp,"Sunlight Map.lnk"));
+            Directory.Delete(temp);
+        }
+        double a,b;Solar(new DateTime(2026,3,20,12,0,0,DateTimeKind.Utc),out a,out b);
+        if(Math.Abs(a)>.5||Math.Abs(b-1.85)>.5)throw new Exception("Equinox");
+        foreach(var z in places.Select(p=>p.zone).Distinct())TimeZoneInfo.FindSystemTimeZoneById(z);
+        Fit(760);CheckCorners();Opacity=0;Show();Application.DoEvents();using(var img=new Bitmap(Width,Height)){DrawToBitmap(img,ClientRectangle);using(var output=new Bitmap(Width,Height)){
+            using(var g=Graphics.FromImage(output)){g.SetClip(Region,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
+            output.Save("preview.png",ImageFormat.Png);
+        }}
+        var june=new DateTime(2026,6,21,1,0,0,DateTimeKind.Utc);
+        var london=chosen[1];
+        Console.WriteLine(PinTip(london,june));
+        if(!london.sunrise.HasValue||!london.sunset.HasValue||
+            Math.Abs(london.sunrise.Value.TimeOfDay.TotalMinutes-283)>2||
+            Math.Abs(london.sunset.Value.TimeOfDay.TotalMinutes-1281)>2)throw new Exception("London summer time");
+        if(!PinTip(chosen[0],june).Contains("Jun 20")||!PinTip(chosen[2],june).Contains("Jun 21"))
+            throw new Exception("Local date");
+        var arctic=new Place("Tromso|Norway|NO|NOR||6965|1896|W. Europe Standard Time|0");
+        if(!PinTip(arctic,june).Contains("Midnight sun")||!PinTip(arctic,june.AddMonths(6)).Contains("Polar night"))
+            throw new Exception("Polar events");
+        foreach(int width in new[]{450,760}){
+            Fit(width);
+            double savedLat=sunLat,savedLon=sunLon;
+            var savedMoon=moon;
+            moon.lon=0;
+            foreach(int sign in new[]{-1,1}){
+                sunLat=sign*23.25;sunLon=sign*179.75;
+                foreach(int x in new[]{1,Width-2}){
+                    OnMouseMove(new MouseEventArgs(MouseButtons.None,0,x,(int)(SunY*scale),0));
+                    var text=tips.GetToolTip(this);
+                    if(!text.Contains(sign<0?"23.25° S":"23.25° N")||
+                       !text.Contains(sign<0?"179.75° W":"179.75° E"))throw new Exception("Sun hover");
+                }
+            }
+            foreach(int sign in new[]{-1,1}){
+                moon=new Moon{lat=sign*12.34,lon=sign*179.56,lit=.37,waxing=true};
+                foreach(int x in new[]{1,Width-2}){
+                    OnMouseMove(new MouseEventArgs(MouseButtons.None,0,x,(int)(moon.Y*scale),0));
+                    var tip=tips.GetToolTip(this);
+                    if(!tip.Contains("Waxing crescent · 37% illuminated")||
+                       !tip.Contains(sign<0?"12.34° S":"12.34° N")||
+                       !tip.Contains(sign<0?"179.56° W":"179.56° E"))throw new Exception("Moon hover");
+                }
+            }
+            sunLat=savedLat;sunLon=savedLon;moon=savedMoon;
+            foreach(var p in chosen){
+                OnMouseMove(new MouseEventArgs(MouseButtons.None,0,(int)(p.X*scale),(int)(p.Y*scale),0));
+                string tip=tips.GetToolTip(this);
+                if(!tip.StartsWith(p.Label)||!tip.Contains("Sunrise")||!tip.Contains("Sunset"))throw new Exception("Pin hover");
+            }
+            OnMouseLeave(EventArgs.Empty);
+            if(tips.GetToolTip(this)!="")throw new Exception("Tooltip cleanup");
+        }
+        format24=true;
+        if(!PinTip(london,june).Contains("21:"))throw new Exception("24-hour sunset");
+        format24=false;
+        if(Matches("Japan").First().name!="Tokyo"||Matches("UK").First().name!="London")throw new Exception("Country");
+        boxes[1].Focus();Application.DoEvents();boxes[1].Text="Paris";Commit(1);if(chosen[1].name!="Paris")throw new Exception("Selection");
+        boxes[1].Focus();boxes[1].Text="";Commit(1);if(chosen[1]!=null)throw new Exception("Clear");
+        var before=Bounds;
+        ResizeFromWheel(120,Keys.None);
+        ResizeFromWheel(-120,Keys.Shift);
+        if(Bounds!=before)throw new Exception("Unmodified or Shift wheel resized widget");
+        ResizeFromWheel(-120,Keys.Control);
+        CheckCorners();int smaller=Width;
+        if(smaller>=before.Width)throw new Exception("Ctrl wheel down");
+        ResizeFromWheel(120,Keys.Control);
+        if(Width<=smaller)throw new Exception("Ctrl wheel up");
+        boxes[2].Focus();Application.DoEvents();boxes[2].Text="London";
+        int pos=(list.ItemHeight+3)*65536+10;
+        SendMessage(list.Handle,0x201,1,pos);SendMessage(list.Handle,0x202,0,pos);
+        Application.DoEvents();
+        if(chosen[2].code!="CA")throw new Exception("Mouse selection");
+        Solar(new DateTime(2026,6,21,0,0,0,DateTimeKind.Utc),out a,out b);
+        if(a<23.4||Math.Abs(b)<179)throw new Exception("June solstice");
+        Solar(new DateTime(2026,12,21,12,0,0,DateTimeKind.Utc),out a,out b);
+        if(a>-23.4||Math.Abs(b)>1)throw new Exception("December solstice");
+        var texas=TimeZoneInfo.FindSystemTimeZoneById(Matches("Leander").First().zone);
+        if(texas.GetUtcOffset(new DateTime(2026,7,1)).TotalHours!=-5||texas.GetUtcOffset(new DateTime(2026,1,1)).TotalHours!=-6)throw new Exception("DST");
+        Console.WriteLine("Passed: "+places.Length+" places");
+    }
+}
+
+
