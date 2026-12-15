@@ -202,7 +202,8 @@ class Sunlight : Form {
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
     static Font Face(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
-    public Sunlight(bool test) {
+    public Sunlight(bool test) : this(test,null) {}
+    Sunlight(bool test,string settings) {
         Text="Sunlight Map"; FormBorderStyle=FormBorderStyle.None; DoubleBuffered=true;
         StartPosition=FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None;
         BackColor=C(0x101d30); ForeColor=C(0xf2f7ff); KeyPreview=true;
@@ -214,10 +215,13 @@ class Sunlight : Form {
         string[] defaults={"Leander","London","Tokyo"};
         for(int i=0;i<3;i++)chosen[i]=Matches(defaults[i]).First();
         Location=new Point(area.Right-width-24,area.Top+24);
-        if(!test)try{
+        if(settings!=null)path=settings;
+        if(!test||settings!=null)try{
             var v=File.ReadAllLines(path);
             if(v.Length>=8){
                 width=int.Parse(v[0]); Location=new Point(int.Parse(v[1]),int.Parse(v[2]));
+                showSunPath=v.Length<9||v[8]!="0";
+                showMoonPath=v.Length<10||v[9]!="0";
                 TopMost=v[3]=="1";format24=v[4]=="1";
                 for(int i=0;i<3;i++)chosen[i]=places.FirstOrDefault(p=>p.id==v[5+i]);
             }
@@ -257,7 +261,7 @@ class Sunlight : Form {
         if(WindowState!=FormWindowState.Normal)return;
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(path,new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}.Concat(chosen.Select(p=>p==null?"":p.id)));
+            File.WriteAllLines(path,new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}.Concat(chosen.Select(p=>p==null?"":p.id)).Concat(new[]{showSunPath?"1":"0",showMoonPath?"1":"0"}));
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void RestoreText(int i){
@@ -285,7 +289,10 @@ class Sunlight : Form {
         bool changed=t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
         now=t;
         if(changed){
-            Light(t);Invalidate();
+            Light(t);
+            sunTrack=new[]{SampleTrack(t,false,-1),SampleTrack(t,false,1)};
+            moonTrack=new[]{SampleTrack(t,true,-1),SampleTrack(t,true,1)};
+            Invalidate();
             if(tips.GetToolTip(this).Length>0)UpdateMapTip(PointToClient(MousePosition));
         }
     }
@@ -384,6 +391,8 @@ class Sunlight : Form {
             menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
             menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Invalidate();}){Checked=TopMost});
             menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Invalidate();}){Checked=format24});
+            menu.Items.Add(PathItem(false));
+            menu.Items.Add(PathItem(true));
             menu.Items.Add("Reset size",null,delegate{Fit(720);});
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Minimize",null,delegate{Save();WindowState=FormWindowState.Minimized;});
@@ -644,6 +653,66 @@ class Sunlight : Form {
         }else LunarSurface(g,2*SunDisk*scale,artwork);
         g.Restore(state);
     }
+    bool showSunPath=true,showMoonPath=true;
+    PointF[][] sunTrack,moonTrack;
+
+    ToolStripMenuItem PathItem(bool lunar){
+        var item=new ToolStripMenuItem(lunar?"Show Moon’s path":"Show Sun’s path");
+        item.Checked=lunar?showMoonPath:showSunPath;
+        item.Click+=delegate{
+            item.Checked=!item.Checked;
+            if(lunar)showMoonPath=item.Checked;
+            else showSunPath=item.Checked;
+            Invalidate();
+        };
+        return item;
+    }
+
+    // Unwrap longitudes before drawing translated copies at the map edges.
+    static PointF[] SampleTrack(DateTime utc,bool lunar,int direction){
+        var pts=new PointF[145];
+        for(int i=0;i<pts.Length;i++){
+            DateTime time=utc.AddMinutes(direction*5*i);
+            double lat,lon;
+            if(lunar){var m=Lunar(time);lat=m.lat;lon=m.lon;}
+            else Solar(time,out lat,out lon);
+            float x=(float)(330+lon*660/360);
+            if(i>0)x+=660*(float)Math.Round((pts[i-1].X-x)/660);
+            pts[i]=new PointF(x,MapY(lat));
+        }
+        return pts;
+    }
+    void DrawTrack(Graphics g,bool lunar,PointF[][] halves){
+        Color ink=lunar?C(0xf0f9ff):C(0xffe68c);
+        float w=Math.Max(1.05f/scale,.76f);
+        using(var pen=new Pen(Color.FromArgb(131,ink),w))
+        using(var arrow=new SolidBrush(Color.FromArgb(Width>1200?205:Width<800?116:157,ink))){
+            pen.DashPattern=new[]{5.5f,4.5f};
+            foreach(int direction in new[]{-1,1}){
+                var pts=halves[direction<0?0:1];
+                for(int copy=-1;copy<=1;copy++){
+                    float start=pts[0].X+660*copy,end=pts[pts.Length-1].X+660*copy;
+                    if(Math.Max(start,end)<-8||Math.Min(start,end)>668)continue;
+                    var state=g.Save();
+                    g.TranslateTransform(660*copy,0);
+                    g.DrawLines(pen,pts);
+                    const int step=12; // Twelve 5-minute samples per hour.
+                    for(int i=step;i<pts.Length;i+=step){
+                        // The two solar endpoints nearly coincide.
+                        if(i==pts.Length-1 && !lunar && direction<0)continue;
+                        var a=pts[Math.Min(pts.Length-1,i-direction)];var b=pts[Math.Min(pts.Length-1,i+direction)];
+                        var local=g.Save();
+                        g.TranslateTransform(pts[i].X,pts[i].Y);
+                        g.RotateTransform((float)(Math.Atan2(b.Y-a.Y,b.X-a.X)/Rad));
+                        float h=Math.Max(3.6f/scale,2.8f)*(Width<800?.60f:Width<=1200?.78f:1);
+                        g.FillPolygon(arrow,new[]{new PointF(h,0),new PointF(-h,.75f*h),new PointF(-.55f*h,0),new PointF(-h,-.75f*h)});
+                        g.Restore(local);
+                    }
+                    g.Restore(state);
+                }
+            }
+        }
+    }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
         g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
@@ -659,6 +728,8 @@ class Sunlight : Form {
             }
             for(int lat=-60;lat<=75;lat+=15)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         }
+        if(showSunPath)DrawTrack(g,false,sunTrack);
+        if(showMoonPath)DrawTrack(g,true,moonTrack);
         // The Moon passes under the Sun: draw the Moon first so the Sun covers it.
         for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
         for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
@@ -697,7 +768,33 @@ class Sunlight : Form {
            Region.IsVisible(Width-1,Height-1)||!Region.IsVisible(Width/2,1)||Height!=S(WidgetHeight))
             throw new Exception("Widget outline");
     }
+    void CheckPaths(){
+        foreach(var halves in new[]{sunTrack,moonTrack})
+            foreach(var pts in halves){
+                if(pts.Length!=145)throw new Exception("Track duration");
+                for(int i=1;i<pts.Length;i++)
+                    if(Math.Abs(pts[i].X-pts[i-1].X)>4||
+                       (pts==halves[1]?pts[i].X>=pts[i-1].X:pts[i].X<=pts[i-1].X))
+                            throw new Exception("Path direction or wrap");
+            }
+        var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".txt");
+        try{
+            if(!showSunPath||!showMoonPath)throw new Exception("Initial path settings");
+            File.WriteAllLines(file,new[]{"720","0","0","0","0","","",""});
+            for(int n=0;n<=4;n++){
+                using(var view=new Sunlight(true,file)){
+                    int expected=new[]{3,2,0,1,3}[n];
+                    if(view.showSunPath!=((expected&1)!=0)||view.showMoonPath!=((expected&2)!=0))
+                        throw new Exception("Path settings after restart");
+                    if(n==4)break;
+                    using(var item=view.PathItem(n%2==1))item.PerformClick();
+                    view.Save();
+                }
+            }
+        }finally{File.Delete(file);}
+    }
     void Check(){
+        CheckPaths();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
            ArtworkFor(1201)!=Artwork.Detailed)throw new Exception("Artwork width thresholds");

@@ -1,10 +1,10 @@
 # SunlightMap
 
-SunlightMap is a lightweight, resizable Windows 11 desktop widget packaged as a single portable executable *(only 737 KB)*. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed.
+SunlightMap is a lightweight, resizable Windows 11 desktop widget packaged as a single portable executable *(only 741 KB)*. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed.
 
-**[Download SunlightMap v1.0.2 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.0.2/SunlightMap_v1.0.2.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
+**[Download SunlightMap v1.0.3 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.0.3/SunlightMap_v1.0.3.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
-![SunlightMap showing the day and night boundary, Sun, Moon, and local clocks for Austin, Berlin, and Sydney](sunlight-map.png)
+![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Berlin, and Sydney](sunlight-map.png)
 
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
@@ -18,7 +18,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 
 ## Get started
 
-1. Extract `SunlightMap_v1.0.2.zip` to a folder that you will keep.
+1. Extract `SunlightMap_v1.0.3.zip` to a folder that you will keep.
 2. Double-click `SunlightMap.exe`.
 3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
 4. Click a city name below the map.
@@ -37,6 +37,10 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 | City pin | Sunrise and sunset for that city’s local date, or an indication of midnight sun or polar night |
 | Sun | Latitude and longitude of the point where the Sun is directly overhead |
 | Moon | Phase, percentage illuminated, and coordinates of the point where the Moon is overhead |
+
+**Sun and Moon paths** are on by default. The pale gold dashed line follows the point where the Sun is directly overhead. The silver dashed line does the same for the Moon. Each track covers the previous and next 12 hours. Arrowheads mark one-hour intervals and point in the direction of travel. They become smaller and fainter as you shrink the widget.
+
+Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently. The widget remembers both choices.
 
 The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
@@ -66,7 +70,7 @@ To run the self-tests, run:
 SunlightMap.exe --test
 ```
 
-The self-tests check the map projection, solar and lunar calculations, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png` to the working directory and use a temporary folder for the shortcut test.
+The self-tests check the map projection, solar and lunar calculations, path direction and settings, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png` to the working directory and use a temporary folder for the shortcut test.
 
 ## Data credits
 
