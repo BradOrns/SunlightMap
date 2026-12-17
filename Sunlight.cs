@@ -310,6 +310,7 @@ class Sunlight : Form {
     }
     int DefaultWidth(){return ScaleWidth(720,96,windowDpi);}
     protected override void WndProc(ref Message m){
+        if(ShowMessage!=0 && m.Msg==ShowMessage){ShowFromOtherInstance();m.Result=IntPtr.Zero;return;}
         // Flush a pending move before Windows minimizes the widget via the taskbar.
         if(m.Msg==0x0112 && (m.WParam.ToInt64()&0xfff0)==0xf020 && ready && saveTimer.Enabled)
             Save();
@@ -940,10 +941,35 @@ class Sunlight : Form {
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
         bool test=args.Contains("--test");
-        using(var app=new Sunlight(test)){
-            if(!test){Application.Run(app);return;}
-            app.Check();
+        if(test){using(var app=new Sunlight(true))app.Check();return;}
+        System.Threading.Mutex single;
+        if(!AcquireSingleInstance(InstanceName,out single)){
+            // Another copy owns widget.txt. Bring it forward instead of racing its saves.
+            const int ASFW_ANY=-1;
+            AllowSetForegroundWindow(ASFW_ANY);
+            PostMessage(HWND_BROADCAST,ShowMessage,IntPtr.Zero,IntPtr.Zero);
+            return;
         }
+        using(single)
+        using(var app=new Sunlight(false))Application.Run(app);
+    }
+    // One widget per user session: every copy shares %LOCALAPPDATA%\SunlightMap\widget.txt.
+    const string InstanceName=@"Local\SunlightMap.Widget";
+    static readonly IntPtr HWND_BROADCAST=(IntPtr)0xffff;
+    static readonly int ShowMessage=RegisterWindowMessage("SunlightMap.ShowWidget");
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+    static bool AcquireSingleInstance(string name,out System.Threading.Mutex mutex){
+        bool created;
+        mutex=new System.Threading.Mutex(true,name,out created);
+        if(created)return true;
+        mutex.Dispose();mutex=null;
+        return false;
+    }
+    void ShowFromOtherInstance(){
+        if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        Show();Activate();
     }
     void CheckCorners(){
         if(ClientSize!=Size||Height!=S(WidgetHeight))throw new Exception("Frame dimensions "+Size+" / "+ClientSize);
@@ -1020,6 +1046,20 @@ class Sunlight : Form {
                     view.Save();
                 }
         }finally{File.Delete(file);}
+    }
+    void CheckSingleInstance(){
+        if(ShowMessage==0)throw new Exception("Show message not registered");
+        string name=@"Local\SunlightMap.Test."+Guid.NewGuid().ToString("N");
+        System.Threading.Mutex first,second;
+        if(!AcquireSingleInstance(name,out first))throw new Exception("First instance");
+        try{
+            if(AcquireSingleInstance(name,out second)||second!=null)throw new Exception("Second instance allowed");
+        }finally{first.Dispose();}
+        // A second launch restores a minimized widget.
+        WindowState=FormWindowState.Minimized;
+        var m=Message.Create(Handle,ShowMessage,IntPtr.Zero,IntPtr.Zero);
+        WndProc(ref m);
+        if(WindowState!=FormWindowState.Normal)throw new Exception("Show from second instance");
     }
     void CheckMoonTimes(){
         var austin=Matches("Austin").First(p=>p.region=="TX");
@@ -1129,6 +1169,7 @@ class Sunlight : Form {
             using(var g=Graphics.FromImage(output)){using(var clip=Rounded(Width,Height,S(15)))g.SetClip(clip,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
             output.Save("preview.png",ImageFormat.Png);
         }}
+        CheckSingleInstance();
         var june=new DateTime(2026,6,21,1,0,0,DateTimeKind.Utc);
         var london=chosen[1];
         Console.WriteLine(PinTip(london,june));
