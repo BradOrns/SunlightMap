@@ -220,9 +220,9 @@ class Sunlight : Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Coast();
         var area=Screen.PrimaryScreen.WorkingArea;
-        Location=area.Location;
-        windowDpi=GetDpiForWindow(Handle);
-        int width=DefaultWidth(),savedDpi=0;
+        // Don't touch Handle yet: the window must be created on the monitor it will
+        // open on, or its first DPI is the primary monitor's.
+        int width=ScaleWidth(720,96,MonitorDpi(area.Location)),savedDpi=0;
         string[] defaults={"Leander","London","Tokyo"};
         for(int i=0;i<3;i++)chosen[i]=Matches(defaults[i]).First();
         Location=new Point(area.Right-width-24,area.Top+24);
@@ -262,7 +262,14 @@ class Sunlight : Form {
         list.Visible=false; list.TabStop=false;list.IntegralHeight=false;
         list.MouseDown+=(o,e)=>{int k=list.IndexFromPoint(e.Location);if(k>=0&&edit>=0&&list.Items[k] is Place)Finish(edit,(Place)list.Items[k]);};
         Controls.Add(list);list.BringToFront();
-        if(savedDpi>=96 && savedDpi<=960)width=ScaleWidth(width,savedDpi,windowDpi);
+        // Scale the saved width to the DPI of the monitor at the saved position, then
+        // create the window there. Scaling to the primary monitor's DPI instead shrank
+        // (or grew) the widget on each restart when it lived on another monitor.
+        int targetDpi=MonitorDpi(Location);
+        if(savedDpi>=96 && savedDpi<=960)width=ScaleWidth(width,savedDpi,targetDpi);
+        windowDpi=GetDpiForWindow(Handle);
+        if(windowDpi<=0)windowDpi=targetDpi;
+        else if(windowDpi!=targetDpi)width=ScaleWidth(width,targetDpi,windowDpi);
         LayoutWidget(width,Location,Screen.FromPoint(Location).WorkingArea);
         RefreshTime();
         persist=!test||settings!=null;
@@ -278,6 +285,19 @@ class Sunlight : Form {
     // Use the same borderless, region-clipped window as 1.0.3.
     const int WM_DPICHANGED=0x02E0;
     [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential)] struct POINT{public int X,Y;}
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt,int flags);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint dpiX,out uint dpiY);
+    // Effective DPI of the monitor nearest a screen point (96 if unavailable).
+    static int MonitorDpi(Point p){
+        try{
+            uint x,y;
+            const int MONITOR_DEFAULTTONEAREST=2,MDT_EFFECTIVE_DPI=0;
+            var monitor=MonitorFromPoint(new POINT{X=p.X,Y=p.Y},MONITOR_DEFAULTTONEAREST);
+            if(GetDpiForMonitor(monitor,MDT_EFFECTIVE_DPI,out x,out y)==0 && x>0)return (int)x;
+        }catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
+        return 96;
+    }
     bool ready,applyingDpi;
     int windowDpi=96;
 
@@ -978,6 +998,29 @@ class Sunlight : Form {
                 throw new Exception("DPI reset");
         }
     }
+    void CheckStartupDpi(){
+        // A width saved at another DPI is rescaled once, for the monitor at the saved
+        // position, and a save/restart round trip keeps it (no compounding shrink).
+        var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".txt");
+        try{
+            int dpi=MonitorDpi(Location),saved=dpi*2;
+            var area=Screen.FromPoint(Location).WorkingArea;
+            int expected=ClampWidth(600,area);
+            File.WriteAllLines(file,new[]{"1200",area.Left.ToString(),area.Top.ToString(),"0","0","","","","1","1",saved.ToString()});
+            int first;
+            using(var view=new Sunlight(true,file)){
+                if(view.windowDpi!=MonitorDpi(view.Location))throw new Exception("Startup window DPI");
+                first=view.Width;
+                if(Math.Abs(first-expected)>1)throw new Exception("Startup DPI width "+first+" vs "+expected);
+                view.Save();
+            }
+            for(int n=0;n<3;n++)
+                using(var view=new Sunlight(true,file)){
+                    if(view.Width!=first)throw new Exception("Width drifted across restarts");
+                    view.Save();
+                }
+        }finally{File.Delete(file);}
+    }
     void CheckMoonTimes(){
         var austin=Matches("Austin").First(p=>p.region=="TX");
         var stamp=new DateTime(2026,12,17,16,0,0,DateTimeKind.Utc);
@@ -1021,6 +1064,7 @@ class Sunlight : Form {
     void Check(){
         CheckMoonTimes();
         CheckZoom();
+        CheckStartupDpi();
         CheckPaths();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
