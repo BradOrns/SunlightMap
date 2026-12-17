@@ -11,8 +11,8 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("1.0.4.3")]
-[assembly: AssemblyFileVersion("1.0.4.3")]
+[assembly: AssemblyVersion("1.0.5.0")]
+[assembly: AssemblyFileVersion("1.0.5.0")]
 class Sunlight : Form {
     const int CityFontSize=14, MapHeight=355, WidgetHeight=MapHeight+70;
     const double Rad=Math.PI/180;

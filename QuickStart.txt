@@ -1,4 +1,4 @@
-SunlightMap 1.0.4.3 for Windows 11
+SunlightMap 1.0.5 for Windows 11
 
 Extract the ZIP to a folder you want to keep. Run SunlightMap.exe.
 No installer or internet connection is required.
@@ -21,7 +21,7 @@ Hover over the Moon for its phase and illumination or the Sun for its position.
 Disable Start with Windows before moving the program, then enable it
 again in the new location if desired.
 
-Settings are shared with earlier versions. Close other copies before testing.
+Settings are shared with earlier versions. Close other copies before upgrading.
 City and display choices save immediately. Moves and resizes save after a
 half-second pause. This build restores the classic rounded outline from 1.0.3.
 
