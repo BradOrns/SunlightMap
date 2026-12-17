@@ -202,7 +202,7 @@ class Sunlight : Form {
     ListBox list=new ListBox();
     Label focusTarget=new Label();
     Timer timer=new Timer{Interval=1000};
-    ToolTip tips=new ToolTip();
+    ToolTip tips=new ToolTip{OwnerDraw=true};
     string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SunlightMap","widget.txt");
     bool updating,format24;
     int edit=-1;
@@ -212,6 +212,36 @@ class Sunlight : Form {
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
     static Font Face(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+    // WinForms on .NET Framework sizes menus and tooltips for the DPI the process
+    // started at. Draw them at the widget's current DPI instead, so they match after
+    // the widget moves to a monitor with different scaling. 12 px = 9 pt at 100%.
+    float DpiPixels(float px96){return (float)Math.Round(px96*windowDpi/96);}
+    Font tipFont;
+    Font TipFont{get{
+        float px=DpiPixels(12);
+        if(tipFont==null||tipFont.Size!=px){if(tipFont!=null)tipFont.Dispose();tipFont=Face(px);}
+        return tipFont;
+    }}
+    const TextFormatFlags TipFlags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
+    static string[] TipLines(string text){
+        return (text??"").Split(new[]{Environment.NewLine},StringSplitOptions.None);
+    }
+    Size TipSize(string text){
+        var font=TipFont;
+        int pad=(int)DpiPixels(5),width=0;
+        var lines=TipLines(text);
+        foreach(var line in lines)width=Math.Max(width,TextRenderer.MeasureText(line,font,Size.Empty,TipFlags).Width);
+        return new Size(width+2*pad,lines.Length*font.Height+2*pad);
+    }
+    void DrawTip(DrawToolTipEventArgs e){
+        e.DrawBackground();e.DrawBorder();
+        var font=TipFont;
+        int pad=(int)DpiPixels(5);
+        var lines=TipLines(e.ToolTipText);
+        for(int i=0;i<lines.Length;i++)
+            TextRenderer.DrawText(e.Graphics,lines[i],font,
+                new Point(e.Bounds.Left+pad,e.Bounds.Top+pad+i*font.Height),SystemColors.InfoText,TipFlags);
+    }
     public Sunlight(bool test) : this(test,null) {}
     Sunlight(bool test,string settings) {
         Text="Sunlight Map"; FormBorderStyle=FormBorderStyle.None; DoubleBuffered=true;
@@ -259,6 +289,8 @@ class Sunlight : Form {
             RestoreText(n);
         }
         list.BackColor=C(0x213651);list.ForeColor=ForeColor;list.BorderStyle=BorderStyle.None;
+        tips.Popup+=(o,e)=>{e.ToolTipSize=TipSize(tips.GetToolTip(e.AssociatedControl));};
+        tips.Draw+=(o,e)=>DrawTip(e);
         list.Visible=false; list.TabStop=false;list.IntegralHeight=false;
         list.MouseDown+=(o,e)=>{int k=list.IndexFromPoint(e.Location);if(k>=0&&edit>=0&&list.Items[k] is Place)Finish(edit,(Place)list.Items[k]);};
         Controls.Add(list);list.BringToFront();
@@ -371,6 +403,7 @@ class Sunlight : Form {
             saveTimer.Dispose();
             timer.Dispose();
             tips.Dispose();
+            if(tipFont!=null)tipFont.Dispose();
             world.Dispose();
         }
         base.Dispose(disposing);
@@ -530,22 +563,30 @@ class Sunlight : Form {
         };
         return item;
     }
+    ContextMenuStrip WidgetMenu(){
+        var menu=new ContextMenuStrip();
+        var menuFont=Face(DpiPixels(12));
+        int glyph=(int)DpiPixels(16);
+        menu.Font=menuFont;menu.ImageScalingSize=new Size(glyph,glyph);
+        menu.Disposed+=delegate{menuFont.Dispose();};
+        menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
+        menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Save();Invalidate();}){Checked=TopMost});
+        menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Save();Invalidate();}){Checked=format24});
+        menu.Items.Add(PathItem(false));
+        menu.Items.Add(PathItem(true));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
+        menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
+        menu.Items.Add(ZoomItem("Reset size","Ctrl+0",0));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Minimize",null,delegate{Save();WindowState=FormWindowState.Minimized;});
+        menu.Items.Add("Exit",null,delegate{Close();});
+        return menu;
+    }
     protected override void OnMouseDown(MouseEventArgs e){
         if(edit>=0)Commit(edit);
         if(e.Button==MouseButtons.Right){
-            var menu=new ContextMenuStrip();
-            menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
-            menu.Items.Add(new ToolStripMenuItem("Always on top",null,delegate{TopMost=!TopMost;Save();Invalidate();}){Checked=TopMost});
-            menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Save();Invalidate();}){Checked=format24});
-            menu.Items.Add(PathItem(false));
-            menu.Items.Add(PathItem(true));
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
-            menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
-            menu.Items.Add(ZoomItem("Reset size","Ctrl+0",0));
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Minimize",null,delegate{Save();WindowState=FormWindowState.Minimized;});
-            menu.Items.Add("Exit",null,delegate{Close();});
+            var menu=WidgetMenu();
             menu.Closed+=delegate{BeginInvoke((Action)menu.Dispose);};menu.Show(this,e.Location);return;
         }
         if(e.Button!=MouseButtons.Left)return;
@@ -1061,6 +1102,21 @@ class Sunlight : Form {
         WndProc(ref m);
         if(WindowState!=FormWindowState.Normal)throw new Exception("Show from second instance");
     }
+    void CheckDpiText(){
+        int saved=windowDpi;
+        try{
+            windowDpi=96;
+            if(TipFont.Size!=12)throw new Exception("Tooltip font at 100%");
+            var small=TipSize("Sunrise");
+            windowDpi=192;
+            if(TipFont.Size!=24)throw new Exception("Tooltip font at 200%");
+            var large=TipSize("Sunrise");
+            if(large.Height<small.Height*3/2||large.Width<small.Width*3/2)throw new Exception("Tooltip size at 200%");
+            windowDpi=144;
+            using(var menu=WidgetMenu())
+                if(menu.Font.Size!=18||menu.ImageScalingSize!=new Size(24,24))throw new Exception("Menu at 150%");
+        }finally{windowDpi=saved;}
+    }
     void CheckMoonTimes(){
         var austin=Matches("Austin").First(p=>p.region=="TX");
         var stamp=new DateTime(2026,12,17,16,0,0,DateTimeKind.Utc);
@@ -1105,6 +1161,7 @@ class Sunlight : Form {
         CheckMoonTimes();
         CheckZoom();
         CheckStartupDpi();
+        CheckDpiText();
         CheckPaths();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
