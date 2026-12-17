@@ -30,7 +30,8 @@ class Sunlight : Form {
         public TimeZoneInfo tz;
         public float X {get{return 330+lon*660/360;}}
         public float Y {get{return Math.Max(6f,Math.Min(MapHeight-6f,MapY(lat)));}}
-        public DateTime solarDate;
+        public DateTime eventDate;
+        public List<DateTime> moonrise,moonset;
         public DateTime? sunrise,sunset;
         public Place(string line) {
             var p=line.Split('|');
@@ -93,7 +94,7 @@ class Sunlight : Form {
     float SunY {get{return MapY(sunLat);}}
     // Truncated lunar periodic series (Meeus, Astronomical Algorithms, ch. 47).
     struct Moon {
-        public double lat,lon,lit;
+        public double lat,lon,lit,distanceKm;
         public bool waxing;
         public float X {get{return (float)(330+lon*660/360);}}
         public float Y {get{return MapY(lat);}}
@@ -133,7 +134,12 @@ class Sunlight : Form {
         double c=Math.Cos(elong*Rad)*Math.Cos(beta*Rad);
         // Account for the Moon's distance as a fraction of the Earth-Sun distance.
         const double r=.00257;
-        return new Moon{lat=dec,lon=(ra-sidereal+900)%360-180,
+        // Leading distance terms from the same lunar series, in km.
+        double distance=385000.56-20905.355*Math.Cos(p*Rad)
+            -3699.111*Math.Cos((2*d-p)*Rad)-2955.968*Math.Cos(2*d*Rad)
+            -569.925*Math.Cos(2*p*Rad)+246.158*Math.Cos((2*p-2*d)*Rad)
+            -204.586*Math.Cos((m-2*d)*Rad)-170.733*Math.Cos((p+2*d)*Rad);
+        return new Moon{lat=dec,distanceKm=distance,lon=(ra-sidereal+900)%360-180,
             lit=(1+(r-c)/Math.Sqrt(1-2*r*c+r*r))/2,waxing=SinD(elong)>0};
     }
     static IEnumerable<PointF[]> Outlines(string layer){
@@ -601,33 +607,62 @@ class Sunlight : Form {
         return SinD(p.lat)*SinD(dec)+Math.Cos(p.lat*Rad)*Math.Cos(dec*Rad)*
             Math.Cos((p.lon-lon)*Rad)>=SinD(-.833);
     }
-    static void UpdateEvents(Place p,DateTime date){
-        if(p.solarDate==date)return;
-        p.sunrise=p.sunset=null;
-        // Search in UTC to cover local days with offset changes or skipped midnight.
+    static bool MoonAboveHorizon(Place p,DateTime utc){
+        var m=Lunar(utc);
+        // USNO upper-limb convention on a level horizon. The map coordinates
+        // are geocentric, so subtract the lunar radius and 34 arcmin of
+        // refraction from the horizontal parallax to get the center altitude.
+        double threshold=Math.Asin(6378.137/m.distanceKm)
+            -Math.Asin(1737.4/m.distanceKm)-34.0/60*Rad;
+        double altitudeSin=SinD(p.lat)*SinD(m.lat)+Math.Cos(p.lat*Rad)
+            *Math.Cos(m.lat*Rad)*Math.Cos((p.lon-m.lon)*Rad);
+        return altitudeSin>=Math.Sin(threshold);
+    }
+
+    static void FindEvents(Place p,DateTime date,Func<Place,DateTime,bool> above,
+                           Action<bool,DateTime> record){
+        // Scan UTC so short/long local days and skipped midnights work.
         var midnight=DateTime.SpecifyKind(date,DateTimeKind.Utc);
         var start=midnight.AddHours(-14).AddMinutes(-1);
         var end=midnight.AddHours(38);
-        bool up=AboveHorizon(p,start);
+        bool up=above(p,start);
         for(var t=start.AddMinutes(1);t<=end;t=t.AddMinutes(1)){
-            bool next=AboveHorizon(p,t);
+            bool next=above(p,t);
             if(next==up)continue;
             up=next;
             var left=t.AddMinutes(-1);
             var right=t;
-            for(int step=0;step<8;step++){
+            for(int step=0;step<10;step++){
                 var mid=left.AddTicks((right-left).Ticks/2);
-                if(AboveHorizon(p,mid)==up)right=mid;
+                if(above(p,mid)==up)right=mid;
                 else left=mid;
             }
-            var local=TimeZoneInfo.ConvertTimeFromUtc(right,p.tz);
-            if(local.Date!=date)continue;
-            var rounded=TimeZoneInfo.ConvertTimeFromUtc(local.Second>=30?t:t.AddMinutes(-1),p.tz);
-            if(up)p.sunrise=rounded;
-            else p.sunset=rounded;
-            if(p.sunrise.HasValue && p.sunset.HasValue)break;
+            // Assign the event to its actual local date before rounding in UTC.
+            if(TimeZoneInfo.ConvertTimeFromUtc(right,p.tz).Date!=date)continue;
+            long minute=TimeSpan.TicksPerMinute;
+            long ticks=((right.Ticks+minute/2)/minute)*minute;
+            var rounded=TimeZoneInfo.ConvertTimeFromUtc(new DateTime(ticks,DateTimeKind.Utc),p.tz);
+            if(rounded.Date!=date)
+                rounded=TimeZoneInfo.ConvertTimeFromUtc(new DateTime(ticks-minute,DateTimeKind.Utc),p.tz);
+            record(up,rounded);
         }
-        p.solarDate=date;
+    }
+    static void UpdateEvents(Place p,DateTime date){
+        if(p.eventDate==date)return;
+        p.sunrise=p.sunset=null;
+        p.moonrise=new List<DateTime>();
+        p.moonset=new List<DateTime>();
+        FindEvents(p,date,AboveHorizon,(up,time)=>{
+            if(up && !p.sunrise.HasValue)p.sunrise=time;
+            if(!up && !p.sunset.HasValue)p.sunset=time;
+        });
+        // A long local day can include two rises or two sets.
+        FindEvents(p,date,MoonAboveHorizon,(up,time)=>(up?p.moonrise:p.moonset).Add(time));
+        p.eventDate=date;
+    }
+    static string MoonTimes(List<DateTime> times,string fmt){
+        return times.Count==0?"None today":String.Join(", ",
+            times.Select(t=>t.ToString(fmt,CultureInfo.InvariantCulture)));
     }
     string PinTip(Place p,DateTime utc){
         if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
@@ -639,10 +674,14 @@ class Sunlight : Form {
         string heading=p.Label+" · "+date.ToString("ddd, MMM d",culture);
         if(p.lat>North)heading+=Environment.NewLine+"North of map area";
         if(p.lat<South)heading+=Environment.NewLine+"South of map area";
-        if(!p.sunrise.HasValue && !p.sunset.HasValue)
-            return heading+Environment.NewLine+(AboveHorizon(p,utc)?"Midnight sun":"Polar night");
-        return heading+Environment.NewLine+"Sunrise   "+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+
-            Environment.NewLine+"Sunset    "+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
+        string nl=Environment.NewLine;
+        string solar=!p.sunrise.HasValue && !p.sunset.HasValue
+            ?(AboveHorizon(p,utc)?"Midnight sun":"Polar night")
+            :"Sunrise      "+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+nl+
+             "Sunset       "+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
+        return heading+nl+solar+nl+
+            "Moonrise   "+MoonTimes(p.moonrise,fmt)+nl+
+            "Moonset    "+MoonTimes(p.moonset,fmt);
     }
     string MapTip(float x,float y){
         if(y<0||y>=MapHeight||x<0||x>=660)return "";
@@ -939,7 +978,48 @@ class Sunlight : Form {
                 throw new Exception("DPI reset");
         }
     }
+    void CheckMoonTimes(){
+        var austin=Matches("Austin").First(p=>p.region=="TX");
+        var stamp=new DateTime(2026,12,17,16,0,0,DateTimeKind.Utc);
+        string tip=PinTip(austin,stamp);
+        Console.WriteLine(tip);
+        if(!tip.Contains("Moonrise")||!tip.Contains("Moonset")||!tip.Contains(" PM")||
+           austin.moonrise.Count!=1||austin.moonset.Count!=1||
+           Math.Abs(austin.moonrise[0].TimeOfDay.TotalMinutes-759)>3||
+           Math.Abs(austin.moonset[0].TimeOfDay.TotalMinutes-28)>3)
+            throw new Exception("Austin lunar events");
+        // Austin's 2026 spring and autumn clock changes. Crossings in UTC
+        // exercise both sides of the missing or repeated local hour.
+        var spring=new DateTime(2026,3,8,8,0,0,DateTimeKind.Utc);
+        var autumn=new DateTime(2026,11,1,7,0,0,DateTimeKind.Utc);
+        foreach(var transition in new[]{spring,autumn}){
+            var times=new List<DateTime>();
+            FindEvents(austin,transition.Date,(city,t)=>t>=transition.AddMinutes(-15)
+                && t<transition.AddMinutes(15),(up,time)=>times.Add(time));
+            if(times.Count!=2||times[0].Hour!=1||times[0].Minute!=45||
+               times[1].Hour!=(transition==spring?3:1)||times[1].Minute!=15)
+                throw new Exception("Local time at DST boundary");
+        }
+        var cached=austin.moonrise;
+        format24=true;
+        tip=PinTip(austin,stamp.AddMinutes(1));
+        if(austin.moonrise!=cached||tip.Contains(" AM")||tip.Contains(" PM")||!tip.Contains("00:"))
+            throw new Exception("Lunar cache or 24-hour format");
+        format24=false;
+        tip=PinTip(austin,stamp.AddHours(-12));
+        Console.WriteLine(tip);
+        if(austin.moonset.Count!=0||austin.moonrise.Count!=1||!tip.Contains("None today"))
+            throw new Exception("Austin local date without moonset");
+        var london=Matches("London").First(p=>p.code=="GB");
+        tip=PinTip(london,new DateTime(2026,6,21,12,0,0,DateTimeKind.Utc));
+        Console.WriteLine(tip);
+        if(london.moonrise.Count!=1||london.moonset.Count!=1||
+           Math.Abs(london.moonrise[0].TimeOfDay.TotalMinutes-760)>3||
+           Math.Abs(london.moonset[0].TimeOfDay.TotalMinutes-34)>3)
+            throw new Exception("London summer lunar events");
+    }
     void Check(){
+        CheckMoonTimes();
         CheckZoom();
         CheckPaths();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
@@ -1014,7 +1094,8 @@ class Sunlight : Form {
         if(!PinTip(chosen[0],june).Contains("Jun 20")||!PinTip(chosen[2],june).Contains("Jun 21"))
             throw new Exception("Local date");
         var arctic=new Place("Tromso|Norway|NO|NOR||6965|1896|W. Europe Standard Time|0");
-        if(!PinTip(arctic,june).Contains("Midnight sun")||!PinTip(arctic,june.AddMonths(6)).Contains("Polar night"))
+        if(!PinTip(arctic,june).Contains("Moonrise")||!PinTip(arctic,june.AddMonths(6)).Contains("Moonset")||
+           !PinTip(arctic,june).Contains("Midnight sun")||!PinTip(arctic,june.AddMonths(6)).Contains("Polar night"))
             throw new Exception("Polar events");
         foreach(int width in new[]{450,760}){
             Fit(width);
@@ -1044,7 +1125,8 @@ class Sunlight : Form {
             foreach(var p in chosen){
                 OnMouseMove(new MouseEventArgs(MouseButtons.None,0,(int)(p.X*scale),(int)(p.Y*scale),0));
                 string tip=tips.GetToolTip(this);
-                if(!tip.StartsWith(p.Label)||!tip.Contains("Sunrise")||!tip.Contains("Sunset"))throw new Exception("Pin hover");
+                if(!tip.StartsWith(p.Label)||!tip.Contains("Sunrise")||!tip.Contains("Sunset")||
+                   !tip.Contains("Moonrise")||!tip.Contains("Moonset"))throw new Exception("Pin hover");
             }
             OnMouseLeave(EventArgs.Empty);
             if(tips.GetToolTip(this)!="")throw new Exception("Tooltip cleanup");

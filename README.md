@@ -13,7 +13,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 - **One file.** A single `SunlightMap.exe`. No installer, account, runtime download, or internet connection.
 - **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
 - **Sun and Moon.** It shows the points where the Sun and Moon are directly overhead, the Moon phase, and the percentage of the Moon that is lit.
-- **Sunrise and sunset for each city.** Hover over a city pin to see them, including midnight sun and polar night.
+- **Sun and Moon times.** Hover over a city pin to see sunrise, sunset, moonrise, and moonset for that city’s local date.
 - **Offline city search.** Select from 7,284 cities and countries. Clocks include daylight saving time.
 
 ## Get started
@@ -34,9 +34,11 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 
 | Hover over | What you’ll see |
 | --- | --- |
-| City pin | Sunrise and sunset for that city’s local date, or an indication of midnight sun or polar night |
+| City pin | Local sunrise, sunset, moonrise, and moonset in your selected 12- or 24-hour format |
 | Sun | Latitude and longitude of the point where the Sun is directly overhead |
 | Moon | Phase, percentage illuminated, and coordinates of the point where the Moon is overhead |
+
+Moonset can occur before moonrise on the same date. **None today** means that event does not occur on the displayed date. During midnight sun or polar night, the tooltip still lists the Moon’s times.
 
 **Sun and Moon paths** are on by default. The pale gold dashed line follows the point where the Sun is directly overhead. The silver dashed line does the same for the Moon. Each track covers the previous and next 12 hours. Arrowheads mark one-hour intervals and point in the direction of travel. They become smaller and fainter as you shrink the widget.
 
@@ -44,7 +46,7 @@ Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** in
 
 The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
-The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Sunrise and sunset estimates assume a level horizon and can vary with terrain and atmospheric conditions.
+The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Rise and set estimates assume a level horizon and can vary with terrain and atmospheric conditions.
 
 ## Window and startup options
 

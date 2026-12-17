@@ -15,8 +15,8 @@ Right-click for startup, always-on-top and 24-hour clock options.
 Both dashed paths are on by default. Each arrow marks one hour.
 Right-click to show or hide the Sun and Moon paths independently.
 
-Hover over a city pin for sunrise and sunset, the Moon for its phase
-and illumination, or the Sun for its position.
+Hover over a city pin for local sunrise, sunset, moonrise, and moonset.
+Hover over the Moon for its phase and illumination or the Sun for its position.
 
 Disable Start with Windows before moving the program, then enable it
 again in the new location if desired.
