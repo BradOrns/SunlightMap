@@ -805,6 +805,27 @@ class Sunlight : Form {
         }
         return pts;
     }
+    // International Date Line, north to south, simplified from Natural Earth (public domain).
+    // Pairs of latitude and longitude; longitudes past 180 continue east so the line stays unbroken.
+    static readonly PointF[] DateLine=new[]{
+        90,180, 75,180, 68.25,190.6, 68,191, 65.5,191, 59.5,180, 53,170, 48,180, -2.5,180,
+        -2.5,201.5, .2,201.5, 1.5,199.4, 4.94,199.4, 4.94,204.5, -9.9,210, -11.65,210,
+        -11.65,205.4, -5.84,203.9, -5.84,190.6, -9.43,189, -11.06,188.7, -13.97,189,
+        -15,187.5, -45,187.5, -51,180, -90,180}
+        .Select((v,i)=>new{v,i}).GroupBy(a=>a.i/2,a=>(double)a.v)
+        .Select(c=>new PointF(330+(float)c.Last()*660/360,MapY(c.First()))).ToArray();
+    static void DrawDateLine(Graphics g){
+        using(var pen=new Pen(Color.FromArgb(120,255,156,140),.8f)){
+            pen.DashPattern=new[]{2.5f,2.5f};
+            // The line sits on the map's left and right edges, so draw both copies.
+            foreach(int copy in new[]{-660,0}){
+                var state=g.Save();
+                g.TranslateTransform(copy,0);
+                g.DrawLines(pen,DateLine);
+                g.Restore(state);
+            }
+        }
+    }
     void DrawTrack(Graphics g,bool lunar,PointF[][] halves){
         Color ink=lunar?C(0xf0f9ff):C(0xffe68c);
         float w=Math.Max(1.05f/scale,.76f);
@@ -851,6 +872,7 @@ class Sunlight : Form {
             }
             for(int lat=-60;lat<=75;lat+=15)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         }
+        DrawDateLine(g);
         if(showSunPath)DrawTrack(g,false,sunTrack);
         if(showMoonPath)DrawTrack(g,true,moonTrack);
         // The Moon passes under the Sun: draw the Moon first so the Sun covers it.
@@ -954,6 +976,9 @@ class Sunlight : Form {
         for(int lat=-72;lat<=80;lat++)
             if(Math.Abs(LatitudeRadians(MapY(lat)/(double)MapHeight)/Rad-lat)>.0001)
                 throw new Exception("Miller inverse");
+        if(DateLine.Length!=26||DateLine[0].X!=660||DateLine[DateLine.Length-1].X!=660||
+           DateLine.Any(p=>p.X<640||p.X>716)||DateLine[0].Y>0||DateLine[DateLine.Length-1].Y<MapHeight)
+            throw new Exception("Date line");
         foreach(var lake in new[]{new PointF(-87.3f,47.5f),new PointF(-77.7f,43.7f),new PointF(-82.5f,44.7f),
                                    new PointF(-81.3f,42.1f),new PointF(-86.9f,43.9f)})
             if(mask[(int)(MapY(lake.Y)*H/MapHeight)*W+(int)((180+lake.X)*5)]>100)

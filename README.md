@@ -42,7 +42,7 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 
 Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently--which is useful for educational purposes and demonstrating that the Moon's orbit is not in line with the Sun's path across the globe. The widget remembers both choices.
 
-The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
+The gold curve marks the boundary between day and night. The faint coral dashed line at the left and right edges of the map marks the International Date Line. It bends around Russia, the Aleutian Islands, Kiribati, Samoa, and Tonga. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
 The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Sunrise and sunset estimates assume a level horizon and can vary with terrain and atmospheric conditions.
 
