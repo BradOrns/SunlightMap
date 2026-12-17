@@ -226,21 +226,46 @@ class Sunlight : Form {
     static string[] TipLines(string text){
         return (text??"").Split(new[]{Environment.NewLine},StringSplitOptions.None);
     }
+    static int TipWidth(string text,Font font){
+        return TextRenderer.MeasureText(text,font,Size.Empty,TipFlags).Width;
+    }
+    int TipColumns(string[] lines,Font font,out int gap){
+        int label=0;
+        foreach(var line in lines){
+            int tab=line.IndexOf('\t');
+            if(tab>=0)label=Math.Max(label,TipWidth(line.Substring(0,tab),font));
+        }
+        gap=(int)DpiPixels(10);
+        return label;
+    }
     Size TipSize(string text){
         var font=TipFont;
-        int pad=(int)DpiPixels(5),width=0;
+        int pad=(int)DpiPixels(5),width=0,gap;
         var lines=TipLines(text);
-        foreach(var line in lines)width=Math.Max(width,TextRenderer.MeasureText(line,font,Size.Empty,TipFlags).Width);
+        int label=TipColumns(lines,font,out gap);
+        foreach(var line in lines){
+            int tab=line.IndexOf('\t');
+            int w=tab>=0?label+gap+TipWidth(line.Substring(tab+1),font):TipWidth(line,font);
+            width=Math.Max(width,w);
+        }
         return new Size(width+2*pad,lines.Length*font.Height+2*pad);
     }
     void DrawTip(DrawToolTipEventArgs e){
         e.DrawBackground();e.DrawBorder();
         var font=TipFont;
-        int pad=(int)DpiPixels(5);
+        int pad=(int)DpiPixels(5),gap;
         var lines=TipLines(e.ToolTipText);
-        for(int i=0;i<lines.Length;i++)
-            TextRenderer.DrawText(e.Graphics,lines[i],font,
-                new Point(e.Bounds.Left+pad,e.Bounds.Top+pad+i*font.Height),SystemColors.InfoText,TipFlags);
+        int label=TipColumns(lines,font,out gap);
+        for(int i=0;i<lines.Length;i++){
+            int y=e.Bounds.Top+pad+i*font.Height,tab=lines[i].IndexOf('\t');
+            if(tab>=0){
+                TextRenderer.DrawText(e.Graphics,lines[i].Substring(0,tab),font,
+                    new Point(e.Bounds.Left+pad,y),SystemColors.InfoText,TipFlags);
+                TextRenderer.DrawText(e.Graphics,lines[i].Substring(tab+1),font,
+                    new Point(e.Bounds.Left+pad+label+gap,y),SystemColors.InfoText,TipFlags);
+            }else TextRenderer.DrawText(e.Graphics,lines[i],font,
+                new Point(e.Bounds.Left+pad,y),SystemColors.InfoText,TipFlags);
+        }
     }
     public Sunlight(bool test) : this(test,null) {}
     Sunlight(bool test,string settings) {
@@ -739,11 +764,11 @@ class Sunlight : Form {
         string nl=Environment.NewLine;
         string solar=!p.sunrise.HasValue && !p.sunset.HasValue
             ?(AboveHorizon(p,utc)?"Midnight sun":"Polar night")
-            :"Sunrise      "+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+nl+
-             "Sunset       "+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
+            :"Sunrise\t"+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+nl+
+             "Sunset\t"+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
         return heading+nl+solar+nl+
-            "Moonrise   "+MoonTimes(p.moonrise,fmt)+nl+
-            "Moonset    "+MoonTimes(p.moonset,fmt);
+            "Moonrise\t"+MoonTimes(p.moonrise,fmt)+nl+
+            "Moonset\t"+MoonTimes(p.moonset,fmt);
     }
     string MapTip(float x,float y){
         if(y<0||y>=MapHeight||x<0||x>=660)return "";
@@ -1115,6 +1140,11 @@ class Sunlight : Form {
             windowDpi=144;
             using(var menu=WidgetMenu())
                 if(menu.Font.Size!=18||menu.ImageScalingSize!=new Size(24,24))throw new Exception("Menu at 150%");
+            windowDpi=96;
+            string nl=Environment.NewLine;
+            var cols=TipSize("Sunrise\t7:21 AM"+nl+"Moonrise\t12:40 PM");
+            int expectedW=TipWidth("Moonrise",TipFont)+10+TipWidth("12:40 PM",TipFont)+10;
+            if(cols.Width!=expectedW)throw new Exception("Tooltip column width "+cols.Width+" vs "+expectedW);
         }finally{windowDpi=saved;}
     }
     void CheckMoonTimes(){
