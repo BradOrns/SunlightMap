@@ -27,6 +27,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 7. Drag the map to move the widget.
 8. Hold **Ctrl** and turn the mouse wheel to resize the widget. You can also use **Ctrl + Plus** and **Ctrl + Minus**. Press **Ctrl + 0** to reset the size for the current display.
 9. Right-click the map to turn on **Start with Windows**, **Always on top**, or **24-hour clocks**.
+10. Right-click the map and click **Time warp** to move through time with the mouse wheel. See [Time warp](#time-warp).
 
 Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
 
@@ -47,6 +48,19 @@ Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** in
 The gold curve marks the boundary between day and night. The grid lines are 15° apart. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
 The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Rise and set estimates assume a level horizon and can vary with terrain and atmospheric conditions.
+
+## Time warp
+
+Time warp lets you move the map forward or back in time. Use it to show how the Sun and Moon move along their paths.
+
+1. Right-click the map and click **Time warp**.
+2. Turn the mouse wheel away from you to move forward one hour for each notch. Turn it toward you to move back.
+3. Hold **Shift** and turn the wheel to move one day for each notch. Over about 27 days, the Moon’s path moves north and south. The Sun’s path moves much less.
+4. To play the map like a video, right-click and click **Play**, or press **Space**. One second shows one hour. While it plays, turn the wheel to go faster, slower, or in reverse, up to one day each second.
+5. To return to the current time, click **Now** at the top of the map, or press **Home**.
+6. To stop Time warp, right-click and click **Time warp** again, or press **Esc**.
+
+While Time warp is on, the clocks are violet and a banner at the top of the map shows how far you are from the current time. The clocks, dates, and city pin tooltips all show the warped time. **Left** and **Right** arrow keys also move one hour, or one day with **Shift**. **Ctrl** and the wheel still resize the widget. SunlightMap always starts at the current time, and does not save Time warp.
 
 ## Window and startup options
 
@@ -72,7 +86,7 @@ To run the self-tests, run:
 SunlightMap.exe --test
 ```
 
-The self-tests check the map projection, solar and lunar calculations, path direction and settings, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png` to the working directory and use a temporary folder for the shortcut test.
+The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png`, `preview-warp.png`, and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
 
 ## Data credits
 

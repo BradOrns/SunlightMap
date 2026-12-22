@@ -87,7 +87,8 @@ class Sunlight : Form {
         return 1.25*Math.Atan(Math.Sinh(.8*(TopY-fraction*SpanY)));
     }
     byte[] mask=new byte[W*H];
-    Bitmap world=new Bitmap(W,H,PixelFormat.Format32bppRgb);
+    // Premultiplied ARGB is the format GDI+ scales fastest, which matters during Time warp playback.
+    Bitmap world=new Bitmap(W,H,PixelFormat.Format32bppPArgb);
     int[] pixels=new int[W*H];
     double sunLat,sunLon;
     float SunX {get{return (float)(330+sunLon*660/360);}}
@@ -167,6 +168,7 @@ class Sunlight : Form {
             for(int i=0;i<mask.Length;i++)mask[i]=(byte)(pixels[i]>>24);
         }
     }
+    const int Opaque=unchecked((int)0xff000000);
     static int Mix(int a,int b,int t) {
         int u=256-t;
         return (int)((((long)(a&0xff00ff)*u+(long)(b&0xff00ff)*t)>>8)&0xff00ff)|
@@ -190,7 +192,7 @@ class Sunlight : Form {
             double phi=LatitudeRadians((y+.5)/H),a=Math.Sin(phi)*Math.Sin(sunLat*Rad),b=Math.Cos(phi);
             for(int x=0;x<W;x++){
                 int k=y*W+x,j=1000+(int)(1000*(a+b*cos[x]));
-                pixels[k]=Mix(sea[j],land[j],mask[k]);
+                pixels[k]=Mix(sea[j],land[j],mask[k])|Opaque;
             }
         }
         var data=world.LockBits(new Rectangle(0,0,W,H),ImageLockMode.WriteOnly,world.PixelFormat);
@@ -208,6 +210,17 @@ class Sunlight : Form {
     int edit=-1;
     float scale;
     DateTime now;
+    // Time warp shows UtcNow plus warpOffset. It is never saved, so the widget always starts live.
+    bool warp;
+    TimeSpan warpOffset;
+    // Simulated hours per real second while playing; zero when stopped.
+    double warpRate;
+    static readonly double[] WarpRates={-24,-12,-6,-3,-1,1,3,6,12,24};
+    static readonly TimeSpan WarpLimit=TimeSpan.FromDays(100*365.25);
+    int wheelRemainder;
+    RectangleF nowButton;
+    readonly Timer playTimer=new Timer{Interval=40};
+    readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
 
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
@@ -271,6 +284,7 @@ class Sunlight : Form {
         SizeChanged+=delegate{ScheduleSave();};
         ready=true;
         if(!test){timer.Tick+=delegate{RefreshTime();};timer.Start();}
+        playTimer.Tick+=delegate{RefreshTime(true);};
         if(!test)FormClosing+=delegate{if(edit>=0)Commit(edit);Save();};
         Deactivate+=delegate{if(edit>=0)Commit(edit);};
         Shown+=delegate{ActiveControl=null;};
@@ -349,6 +363,7 @@ class Sunlight : Form {
             ready=false;
             saveTimer.Dispose();
             timer.Dispose();
+            playTimer.Dispose();
             tips.Dispose();
             world.Dispose();
         }
@@ -377,9 +392,15 @@ class Sunlight : Form {
         list.SetBounds(Math.Min(i*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
         list.Show();list.BringToFront();
     }
-    void RefreshTime(){
+    void RefreshTime(bool force=false){
         var t=DateTime.UtcNow;
-        bool changed=t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
+        if(playClock.IsRunning){
+            var step=TimeSpan.FromHours(warpRate*playClock.Elapsed.TotalSeconds);
+            playClock.Restart();
+            SetOffset(warpOffset+step);
+        }
+        t+=warpOffset;
+        bool changed=force||t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
         now=t;
         if(changed){
             Light(t);
@@ -434,6 +455,17 @@ class Sunlight : Form {
         LayoutWidget(width,origin,r);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+        if(warp && edit<0){
+            var key=keys&Keys.KeyCode;
+            var mods=keys&Keys.Modifiers;
+            if(mods==Keys.None && key==Keys.Space){Play(warpRate==0);return true;}
+            if(mods==Keys.None && key==Keys.Home){GoLive();Invalidate();return true;}
+            if(mods==Keys.None && key==Keys.Escape){SetWarp(false);return true;}
+            if((mods==Keys.None||mods==Keys.Shift) && (key==Keys.Left||key==Keys.Right)){
+                HandleWheel(key==Keys.Right?120:-120,mods);
+                return true;
+            }
+        }
         if((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift)){
             var key=keys&Keys.KeyCode;
             if(key==Keys.Oemplus||key==Keys.Add){Zoom(120);return true;}
@@ -448,10 +480,129 @@ class Sunlight : Form {
         return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){ShortcutKeyDisplayString=hint};
     }
     protected override void OnMouseWheel(MouseEventArgs e){
-        ResizeFromWheel(e.Delta,ModifierKeys);
+        HandleWheel(e.Delta,ModifierKeys);
     }
-    void ResizeFromWheel(int delta,Keys keys){
-        if((keys&Keys.Control)!=0 && delta!=0)Zoom(delta);
+    // Ctrl + wheel always resizes. Without Ctrl, the wheel moves time only in Time warp.
+    void HandleWheel(int delta,Keys keys){
+        if(delta==0)return;
+        if((keys&Keys.Control)!=0){Zoom(delta);return;}
+        if(!warp)return;
+        if(warpRate!=0){
+            // While playing, each notch steps the speed, through reverse as well.
+            wheelRemainder+=delta;
+            int notches=wheelRemainder/120;
+            wheelRemainder-=notches*120;
+            if(notches!=0)SetRate(StepRate(warpRate,notches));
+            return;
+        }
+        // Fractional deltas from precision touchpads move time smoothly.
+        MoveWarp(TimeSpan.FromHours(delta/120.0*((keys&Keys.Shift)!=0?24:1)));
+    }
+    static double StepRate(double rate,int notches){
+        int i=Array.IndexOf(WarpRates,rate);
+        if(i<0)i=Array.IndexOf(WarpRates,1.0);
+        return WarpRates[Math.Max(0,Math.Min(WarpRates.Length-1,i+notches))];
+    }
+    void SetOffset(TimeSpan offset){
+        if(offset>WarpLimit||offset<-WarpLimit){
+            offset=offset>TimeSpan.Zero?WarpLimit:-WarpLimit;
+            StopPlay();
+        }
+        warpOffset=offset;
+    }
+    void MoveWarp(TimeSpan step){
+        SetOffset(warpOffset+step);
+        RefreshTime(true);
+    }
+    void SetWarp(bool on){
+        GoLive();
+        warp=on;
+        Invalidate();
+    }
+    void StopPlay(){
+        playTimer.Stop();
+        playClock.Reset();
+        warpRate=0;
+        wheelRemainder=0;
+    }
+    void Play(bool on){
+        if(!warp)return;
+        if(on==(warpRate!=0))return;
+        if(on){
+            warpRate=1;
+            wheelRemainder=0;
+            playClock.Restart();
+            if(ready && !playTimer.Enabled && IsHandleCreated)playTimer.Start();
+        }else{
+            RefreshTime(true);
+            StopPlay();
+        }
+        Invalidate();
+    }
+    void SetRate(double rate){
+        if(rate==0){Play(false);return;}
+        RefreshTime();
+        warpRate=rate;
+        Invalidate();
+    }
+    void GoLive(){
+        StopPlay();
+        warpOffset=TimeSpan.Zero;
+        RefreshTime(true);
+    }
+    static string WarpOffsetText(TimeSpan offset){
+        long minutes=(long)Math.Round(Math.Abs(offset.TotalMinutes));
+        long days=minutes/1440,hours=minutes/60%24,rest=minutes%60;
+        string sign=offset<TimeSpan.Zero?"−":"+";
+        if(minutes==0)return "Now";
+        if(days>0)return sign+days+" d"+(hours>0?" "+hours+" h":"");
+        if(hours>0)return sign+hours+" h"+(rest>0?" "+rest+" min":"");
+        return sign+rest+" min";
+    }
+    static string WarpRateText(double rate){
+        if(rate==0)return "Paused";
+        return (rate>0?"Forward":"Reverse")+", 1 s = "+(Math.Abs(rate)==24?"1 day":Math.Abs(rate)+" h");
+    }
+    string WarpBanner(){
+        if(warpRate==0 && warpOffset==TimeSpan.Zero)
+            return "TIME WARP   ·   Scroll to move time, Shift + scroll for days";
+        return "TIME WARP   "+WarpOffsetText(warpOffset)+"   ·   "+WarpRateText(warpRate);
+    }
+    // A dark violet banner and violet clocks show that the map is not live.
+    static readonly Color WarpInk=Color.FromArgb(0xc6,0xb2,0xff),WarpMuted=Color.FromArgb(0x9a,0x8c,0xcc);
+    void DrawWarpBanner(Graphics g){
+        string text=WarpBanner();
+        bool showNow=warpOffset!=TimeSpan.Zero||warpRate!=0;
+        using(var font=Face(10.5f,true))
+        using(var back=new SolidBrush(Color.FromArgb(225,0x1d,0x14,0x40)))
+        using(var edge=new Pen(WarpInk,.8f))
+        using(var ink=new SolidBrush(WarpInk)){
+            var size=g.MeasureString(text,font,PointF.Empty,StringFormat.GenericTypographic);
+            const float pad=9,height=20,gap=6;
+            float nowWidth=showNow?g.MeasureString("Now",font,PointF.Empty,StringFormat.GenericTypographic).Width+2*pad:0;
+            float total=size.Width+2*pad+(showNow?gap+nowWidth:0);
+            float x=(660-total)/2,y=8;
+            using(var pill=Rounded(size.Width+2*pad,height,height/2)){
+                var state=g.Save();
+                g.TranslateTransform(x,y);
+                g.FillPath(back,pill);g.DrawPath(edge,pill);
+                g.Restore(state);
+            }
+            g.DrawString(text,font,ink,x+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
+            if(!showNow){nowButton=RectangleF.Empty;return;}
+            nowButton=new RectangleF(x+size.Width+2*pad+gap,y,nowWidth,height);
+            using(var pill=Rounded(nowWidth,height,height/2))
+            using(var dark=new SolidBrush(Color.FromArgb(0x1d,0x14,0x40))){
+                var state=g.Save();
+                g.TranslateTransform(nowButton.X,y);
+                g.FillPath(ink,pill);
+                g.Restore(state);
+                g.DrawString("Now",font,dark,nowButton.X+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
+            }
+        }
+    }
+    bool OverNow(Point p){
+        return warp && !nowButton.IsEmpty && nowButton.Contains(p.X/scale,p.Y/scale);
     }
 
     static GraphicsPath Rounded(float w,float h,float radius){
@@ -519,6 +670,14 @@ class Sunlight : Form {
             menu.Items.Add(PathItem(false));
             menu.Items.Add(PathItem(true));
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("Time warp",null,delegate{SetWarp(!warp);}){Checked=warp,ShortcutKeyDisplayString=warp?"Esc":""});
+            if(warp){
+                menu.Items.Add(new ToolStripMenuItem(warpRate==0?"Play (1 second = 1 hour)":"Pause",null,
+                    delegate{Play(warpRate==0);}){ShortcutKeyDisplayString="Space"});
+                menu.Items.Add(new ToolStripMenuItem("Back to now",null,delegate{GoLive();Invalidate();})
+                    {ShortcutKeyDisplayString="Home",Enabled=warpOffset!=TimeSpan.Zero||warpRate!=0});
+            }
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
             menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
             menu.Items.Add(ZoomItem("Reset size","Ctrl+0",0));
@@ -528,6 +687,7 @@ class Sunlight : Form {
             menu.Closed+=delegate{BeginInvoke((Action)menu.Dispose);};menu.Show(this,e.Location);return;
         }
         if(e.Button!=MouseButtons.Left)return;
+        if(OverNow(e.Location)){GoLive();Invalidate();return;}
         if(e.Y>=S(MapHeight)){boxes[Math.Min(2,e.X*3/Width)].Focus();return;}
         ReleaseCapture();SendMessage(Handle,0xA1,2,0);
     }
@@ -559,7 +719,7 @@ class Sunlight : Form {
             double r=i%2==1?SunRadius*.52:SunRadius*.98;
             outline[i]=new PointF(x+(float)(r*Math.Cos(angle)),y+(float)(r*Math.Sin(angle)));
         }
-        if(ArtworkFor(Width)==Artwork.Classic){
+        if(ArtworkFor(S(660))==Artwork.Classic){
             var yellow=C(0xffef00);
             using(var fill=new SolidBrush(yellow))g.FillPolygon(fill,outline);
             using(var border=new Pen(C(0x222122),.68f)){
@@ -713,6 +873,7 @@ class Sunlight : Form {
     }
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);
+        Cursor=OverNow(e.Location)?Cursors.Hand:Cursors.Default;
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
@@ -786,7 +947,7 @@ class Sunlight : Form {
     }
     void DrawMoon(Graphics g,float x,float y){
         if(x+SunDisk<0||x-SunDisk>660)return;
-        var artwork=ArtworkFor(Width);
+        var artwork=ArtworkFor(S(660));
         bool classic=artwork==Artwork.Classic;
         if(classic){
             Dot(g,Color.FromArgb(110,6,16,32),x,y,1.2f*SunDisk);
@@ -848,7 +1009,7 @@ class Sunlight : Form {
         Color ink=lunar?C(0xf0f9ff):C(0xffe68c);
         float w=Math.Max(1.05f/scale,.76f);
         using(var pen=new Pen(Color.FromArgb(131,ink),w))
-        using(var arrow=new SolidBrush(Color.FromArgb(Width>1200?205:Width<800?116:157,ink))){
+        using(var arrow=new SolidBrush(Color.FromArgb(S(660)>1200?205:S(660)<800?116:157,ink))){
             pen.DashPattern=new[]{5.5f,4.5f};
             foreach(int direction in new[]{-1,1}){
                 var pts=halves[direction<0?0:1];
@@ -866,7 +1027,7 @@ class Sunlight : Form {
                         var local=g.Save();
                         g.TranslateTransform(pts[i].X,pts[i].Y);
                         g.RotateTransform((float)(Math.Atan2(b.Y-a.Y,b.X-a.X)/Rad));
-                        float h=Math.Max(3.6f/scale,2.8f)*(Width<800?.60f:Width<=1200?.78f:1);
+                        float h=Math.Max(3.6f/scale,2.8f)*(S(660)<800?.60f:S(660)<=1200?.78f:1);
                         g.FillPolygon(arrow,new[]{new PointF(h,0),new PointF(-h,.75f*h),new PointF(-.55f*h,0),new PointF(-h,-.75f*h)});
                         g.Restore(local);
                     }
@@ -881,7 +1042,10 @@ class Sunlight : Form {
         var muted=C(0xadbed3);
         var state=g.Save();
         using(var map=Rounded(660,MapHeight,15))g.SetClip(map,CombineMode.Intersect);
-        g.InterpolationMode=InterpolationMode.HighQualityBilinear;
+        // While Time warp plays, the map redraws about 25 times a second. A faster filter keeps
+        // that smooth at large sizes. The full-quality filter returns when playback stops.
+        g.InterpolationMode=warpRate==0?InterpolationMode.HighQualityBilinear:
+            S(660)<1200?InterpolationMode.Bilinear:InterpolationMode.NearestNeighbor;
         g.DrawImage(world,new Rectangle(0,0,660,MapHeight));
         using(var pen=new Pen(Color.FromArgb(28,255,255,255),.7f)){
             for(int lon=-165;lon<180;lon+=15){
@@ -901,6 +1065,7 @@ class Sunlight : Form {
             float px=point.X,py=point.Y;
             Dot(g,BackColor,px,py,6);Dot(g,colors[j],px,py,4);Dot(g,BackColor,px,py,1.5f);
         }
+        if(warp)DrawWarpBanner(g);
         g.Restore(state);
         using(var pen=new Pen(C(0x2a3b52),.7f)){
             g.DrawLine(pen,220,MapHeight+10,220,MapHeight+60);g.DrawLine(pen,440,MapHeight+10,440,MapHeight+60);
@@ -913,8 +1078,8 @@ class Sunlight : Form {
             if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
             catch(TimeZoneNotFoundException){CityLine(g,i,1,"Zone unavailable",muted);continue;}
             var local=TimeZoneInfo.ConvertTimeFromUtc(now,p.tz);
-            CityLine(g,i,1,local.ToString(format24?"HH:mm":"h:mm tt",CultureInfo.InvariantCulture),ForeColor);
-            CityLine(g,i,2,CityDate(local,p.tz.GetUtcOffset(now)),muted);
+            CityLine(g,i,1,local.ToString(format24?"HH:mm":"h:mm tt",CultureInfo.InvariantCulture),warp?WarpInk:ForeColor);
+            CityLine(g,i,2,CityDate(local,p.tz.GetUtcOffset(now)),warp?WarpMuted:muted);
         }
     }
     [STAThread] static void Main(string[] args){
@@ -978,6 +1143,96 @@ class Sunlight : Form {
                 throw new Exception("DPI reset");
         }
     }
+    void CheckTimeWarp(){
+        Fit(760);
+        var before=Bounds;
+        if(warp||warpOffset!=TimeSpan.Zero||warpRate!=0)throw new Exception("Starts live");
+        SetWarp(true);
+        HandleWheel(120,Keys.None);
+        if(warpOffset!=TimeSpan.FromHours(1)||Bounds!=before)throw new Exception("Wheel hour");
+        if(Math.Abs((now-DateTime.UtcNow).TotalHours-1)>.01)throw new Exception("Warped clock");
+        HandleWheel(-120,Keys.Shift);
+        if(warpOffset!=TimeSpan.FromHours(-23))throw new Exception("Shift wheel day");
+        HandleWheel(60,Keys.None);
+        if(warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Fractional wheel");
+        HandleWheel(-120,Keys.Control);
+        if(Width>=before.Width||warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Ctrl wheel in Time warp");
+        Fit(760);
+        var msg=new Message();
+        ProcessCmdKey(ref msg,Keys.Right);ProcessCmdKey(ref msg,Keys.Shift|Keys.Left);
+        if(warpOffset!=TimeSpan.FromHours(-45.5))throw new Exception("Arrow keys");
+        if(WarpOffsetText(TimeSpan.FromHours(38))!="+1 d 14 h"||WarpOffsetText(TimeSpan.FromHours(-5.5))!="−5 h 30 min"||
+           WarpOffsetText(TimeSpan.FromMinutes(-20))!="−20 min"||WarpOffsetText(TimeSpan.Zero)!="Now"||
+           WarpRateText(-3)!="Reverse, 1 s = 3 h"||WarpRateText(24)!="Forward, 1 s = 1 day")
+            throw new Exception("Time warp labels");
+        if(StepRate(1,1)!=3||StepRate(1,-1)!=-1||StepRate(-1,1)!=1||StepRate(24,5)!=24||StepRate(-24,-1)!=-24)
+            throw new Exception("Speed steps");
+        ProcessCmdKey(ref msg,Keys.Space);
+        if(warpRate!=1||!playClock.IsRunning)throw new Exception("Play");
+        HandleWheel(120,Keys.None);
+        if(warpRate!=3)throw new Exception("Wheel speeds up");
+        HandleWheel(-60,Keys.None);HandleWheel(-60,Keys.None);HandleWheel(-120,Keys.None);
+        if(warpRate!=-1)throw new Exception("Wheel reverses");
+        var start=warpOffset;
+        System.Threading.Thread.Sleep(360);
+        RefreshTime();
+        double moved=(warpOffset-start).TotalHours;
+        if(moved>-.3||moved<-1)throw new Exception("Reverse playback "+moved);
+        ProcessCmdKey(ref msg,Keys.Space);
+        if(warpRate!=0||playClock.IsRunning)throw new Exception("Pause");
+        start=warpOffset;
+        System.Threading.Thread.Sleep(50);
+        RefreshTime();
+        if(warpOffset!=start)throw new Exception("Paused offset moved");
+        using(var img=new Bitmap(Width,Height)){
+            using(var g=Graphics.FromImage(img))OnPaint(new PaintEventArgs(g,ClientRectangle));
+            img.Save("preview-warp.png",ImageFormat.Png);
+        }
+        if(nowButton.IsEmpty)throw new Exception("Now button");
+        var center=new Point((int)((nowButton.X+nowButton.Width/2)*scale),(int)((nowButton.Y+nowButton.Height/2)*scale));
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,center.X,center.Y,0));
+        if(warpOffset!=TimeSpan.Zero||!warp)throw new Exception("Now button returns live");
+        HandleWheel(240,Keys.None);
+        ProcessCmdKey(ref msg,Keys.Home);
+        if(warpOffset!=TimeSpan.Zero)throw new Exception("Home returns live");
+        HandleWheel(240,Keys.None);Play(true);
+        ProcessCmdKey(ref msg,Keys.Escape);
+        if(warp||warpOffset!=TimeSpan.Zero||warpRate!=0||playClock.IsRunning||Math.Abs((now-DateTime.UtcNow).TotalMinutes)>1)
+            throw new Exception("Leave Time warp");
+        if(ProcessCmdKey(ref msg,Keys.Space)||warpRate!=0)throw new Exception("Space outside Time warp");
+        TimeFrames();
+    }
+    // Writes frame times for playback to timing.txt. Informational: it does not fail the tests.
+    void TimeFrames(){
+        var lines=new List<string>{"Screen "+Screen.FromRectangle(Bounds).WorkingArea.Size+", widget "+Size};
+        SetWarp(true);
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        const int frames=40;
+        for(int i=0;i<frames;i++)MoveWarp(TimeSpan.FromMinutes(3));
+        lines.Add(String.Format(CultureInfo.InvariantCulture,"Light and paths: {0:F1} ms/frame",watch.Elapsed.TotalMilliseconds/frames));
+        foreach(int width in new[]{760,1300,1920})
+        foreach(double rate in new[]{0.0,1.0}){
+            float saved=scale;
+            scale=width/660f;
+            // Set the rate without starting the play clock, so only the paint path changes.
+            warpRate=rate;
+            using(var img=new Bitmap(width,S(WidgetHeight)))
+            using(var g=Graphics.FromImage(img)){
+                OnPaint(new PaintEventArgs(g,new Rectangle(0,0,img.Width,img.Height)));
+                watch.Restart();
+                for(int i=0;i<frames;i++){
+                    g.ResetTransform();
+                    OnPaint(new PaintEventArgs(g,new Rectangle(0,0,img.Width,img.Height)));
+                }
+                lines.Add(String.Format(CultureInfo.InvariantCulture,"Paint at {0} px, {1}: {2:F1} ms/frame",
+                    width,rate==0?"paused":"playing",watch.Elapsed.TotalMilliseconds/frames));
+            }
+            warpRate=0;
+            scale=saved;
+        }
+        SetWarp(false);
+        try{File.WriteAllLines("timing.txt",lines);}catch(IOException){}
+    }
     void CheckMoonTimes(){
         var austin=Matches("Austin").First(p=>p.region=="TX");
         var stamp=new DateTime(2026,12,17,16,0,0,DateTimeKind.Utc);
@@ -1022,6 +1277,7 @@ class Sunlight : Form {
         CheckMoonTimes();
         CheckZoom();
         CheckPaths();
+        CheckTimeWarp();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
            ArtworkFor(1201)!=Artwork.Detailed)throw new Exception("Artwork width thresholds");
@@ -1138,13 +1394,13 @@ class Sunlight : Form {
         boxes[1].Focus();Application.DoEvents();boxes[1].Text="Paris";Commit(1);if(chosen[1].name!="Paris")throw new Exception("Selection");
         boxes[1].Focus();boxes[1].Text="";Commit(1);if(chosen[1]!=null)throw new Exception("Clear");
         var before=Bounds;
-        ResizeFromWheel(120,Keys.None);
-        ResizeFromWheel(-120,Keys.Shift);
-        if(Bounds!=before)throw new Exception("Unmodified or Shift wheel resized widget");
-        ResizeFromWheel(-120,Keys.Control);
+        HandleWheel(120,Keys.None);
+        HandleWheel(-120,Keys.Shift);
+        if(Bounds!=before||warpOffset!=TimeSpan.Zero)throw new Exception("Unmodified or Shift wheel resized widget or moved time");
+        HandleWheel(-120,Keys.Control);
         CheckCorners();int smaller=Width;
         if(smaller>=before.Width)throw new Exception("Ctrl wheel down");
-        ResizeFromWheel(120,Keys.Control);
+        HandleWheel(120,Keys.Control);
         if(Width<=smaller)throw new Exception("Ctrl wheel up");
         boxes[2].Focus();Application.DoEvents();boxes[2].Text="London";
         int pos=(list.ItemHeight+3)*65536+10;

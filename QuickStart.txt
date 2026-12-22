@@ -15,6 +15,11 @@ Right-click for startup, always-on-top and 24-hour clock options.
 Both dashed paths are on by default. Each arrow marks one hour.
 Right-click to show or hide the Sun and Moon paths independently.
 
+Right-click and choose Time warp to move through time. Scroll for hours,
+Shift+scroll for days. Space plays the map at 1 second = 1 hour; scroll while
+it plays to change speed or reverse. Click Now or press Home for the current
+time. Esc leaves Time warp. The app always starts at the current time.
+
 Hover over a city pin for local sunrise, sunset, moonrise, and moonset.
 Hover over the Moon for its phase and illumination or the Sun for its position.
 
