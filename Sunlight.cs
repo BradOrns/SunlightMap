@@ -14,6 +14,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyVersion("1.0.5.0")]
 [assembly: AssemblyFileVersion("1.0.5.0")]
 class Sunlight : Form {
+    // The date line is smaller than the clock so the year and UTC offset fit at 450 px.
+    const float DateFontSize=12.5f;
+    Font dateFont;
     const int CityFontSize=14, MapHeight=355, WidgetHeight=MapHeight+70;
     const double Rad=Math.PI/180;
     static string[] Lines(string file) {
@@ -74,6 +77,8 @@ class Sunlight : Form {
     }
     // Miller cylindrical projection, with the visible latitude range cropped.
     const double North=80,South=-72;
+    // Latitude of the tropics: the Earth's axial tilt, 23°26′.
+    const double Tropic=23.4364;
     static double Miller(double latitude){
         return 1.25*Math.Log(Math.Tan(Math.PI/4+.4*latitude*Rad));
     }
@@ -218,6 +223,9 @@ class Sunlight : Form {
     static readonly double[] WarpRates={-24,-12,-6,-3,-1,1,3,6,12,24};
     static readonly TimeSpan WarpLimit=TimeSpan.FromDays(100*365.25);
     int wheelRemainder;
+    // Path choices from before Time warp. Time warp hides both paths, and leaving it restores
+    // these. Settings saved during Time warp keep these values.
+    bool sunPathBeforeWarp,moonPathBeforeWarp;
     RectangleF nowButton;
     readonly Timer playTimer=new Timer{Interval=40};
     readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
@@ -343,7 +351,7 @@ class Sunlight : Form {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var values=new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}
                 .Concat(chosen.Select(p=>p==null?"":p.id))
-                .Concat(new[]{showSunPath?"1":"0",showMoonPath?"1":"0",windowDpi.ToString()});
+                .Concat(new[]{(warp?sunPathBeforeWarp:showSunPath)?"1":"0",(warp?moonPathBeforeWarp:showMoonPath)?"1":"0",windowDpi.ToString()});
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             using(var writer=new StreamWriter(file,new UTF8Encoding(false))){
                 foreach(string value in values)writer.WriteLine(value);
@@ -365,6 +373,7 @@ class Sunlight : Form {
             timer.Dispose();
             playTimer.Dispose();
             tips.Dispose();
+            if(dateFont!=null)dateFont.Dispose();
             world.Dispose();
         }
         base.Dispose(disposing);
@@ -439,6 +448,9 @@ class Sunlight : Form {
             b.SetBounds(S(Array.IndexOf(boxes,b)*220+27),S(MapHeight+6),S(187),S(19));
         }
         SetWidgetFont(list,14*scale);
+        var oldDate=dateFont;
+        dateFont=Face(DateFontSize*scale);
+        if(oldDate!=null)oldDate.Dispose();
         if(edit>=0 && list.Visible){
             int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
             list.SetBounds(Math.Min(edit*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
@@ -516,6 +528,12 @@ class Sunlight : Form {
     }
     void SetWarp(bool on){
         GoLive();
+        if(on && !warp){
+            sunPathBeforeWarp=showSunPath;moonPathBeforeWarp=showMoonPath;
+            showSunPath=showMoonPath=false;
+        }else if(!on && warp){
+            showSunPath=sunPathBeforeWarp;showMoonPath=moonPathBeforeWarp;
+        }
         warp=on;
         Invalidate();
     }
@@ -692,13 +710,14 @@ class Sunlight : Form {
         ReleaseCapture();SendMessage(Handle,0xA1,2,0);
     }
     static string CityDate(DateTime local,TimeSpan off){
-        return local.ToString("ddd, MMM d",CultureInfo.InvariantCulture)+"   (UTC"+
+        return local.ToString("ddd, MMM d, \\'yy",CultureInfo.InvariantCulture)+"  (UTC"+
             (off<TimeSpan.Zero?"-":"+")+off.Duration().ToString(@"h\:mm",CultureInfo.InvariantCulture)+")";
     }
-    void CityLine(Graphics g,int index,int line,string text,Color color){
+    void CityLine(Graphics g,int index,int line,string text,Color color,Font font=null){
         var b=boxes[index];
-        var bounds=new Rectangle(b.Left,b.Top+line*b.Font.Height,b.Width,b.Font.Height);
-        TextRenderer.DrawText(g,text,b.Font,bounds,color,
+        font=font??b.Font;
+        var bounds=new Rectangle(b.Left,b.Top+line*b.Font.Height,b.Width,font.Height);
+        TextRenderer.DrawText(g,text,font,bounds,color,
             TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
     }
     static void Dot(Graphics g,Color c,float x,float y,float radius){
@@ -1052,8 +1071,11 @@ class Sunlight : Form {
                 float x=(lon+180)*660f/360;
                 g.DrawLine(pen,x,0,x,MapHeight);
             }
-            for(int lat=-60;lat<=75;lat+=15)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
+            for(int lat=-60;lat<=75;lat+=15)if(lat!=0)g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         }
+        // Tropic of Cancer, Equator and Tropic of Capricorn, in coral and without labels.
+        using(var pen=new Pen(Color.FromArgb(92,0xff,0x8a,0x6e),.8f))
+            foreach(double lat in new[]{Tropic,0,-Tropic})g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         if(showSunPath)DrawTrack(g,false,sunTrack);
         if(showMoonPath)DrawTrack(g,true,moonTrack);
         // The Moon passes under the Sun: draw the Moon first so the Sun covers it.
@@ -1079,7 +1101,7 @@ class Sunlight : Form {
             catch(TimeZoneNotFoundException){CityLine(g,i,1,"Zone unavailable",muted);continue;}
             var local=TimeZoneInfo.ConvertTimeFromUtc(now,p.tz);
             CityLine(g,i,1,local.ToString(format24?"HH:mm":"h:mm tt",CultureInfo.InvariantCulture),warp?WarpInk:ForeColor);
-            CityLine(g,i,2,CityDate(local,p.tz.GetUtcOffset(now)),warp?WarpMuted:muted);
+            CityLine(g,i,2,CityDate(local,p.tz.GetUtcOffset(now)),warp?WarpMuted:muted,dateFont);
         }
     }
     [STAThread] static void Main(string[] args){
@@ -1147,6 +1169,12 @@ class Sunlight : Form {
         Fit(760);
         var before=Bounds;
         if(warp||warpOffset!=TimeSpan.Zero||warpRate!=0)throw new Exception("Starts live");
+        showSunPath=true;showMoonPath=false;
+        SetWarp(true);
+        if(showSunPath||showMoonPath)throw new Exception("Time warp hides paths");
+        SetWarp(false);
+        if(!showSunPath||showMoonPath)throw new Exception("Paths restored after Time warp");
+        showMoonPath=true;
         SetWarp(true);
         HandleWheel(120,Keys.None);
         if(warpOffset!=TimeSpan.FromHours(1)||Bounds!=before)throw new Exception("Wheel hour");
@@ -1202,9 +1230,31 @@ class Sunlight : Form {
         if(ProcessCmdKey(ref msg,Keys.Space)||warpRate!=0)throw new Exception("Space outside Time warp");
         TimeFrames();
     }
+    // The longest date line must fit its column at every size.
+    void CheckDateFits(List<string> lines){
+        foreach(int width in new[]{450,760}){
+            Fit(width);
+            var b=boxes[1];
+            int widest=0;string worst="";
+            for(int day=0;day<7;day++)
+            for(int month=1;month<=12;month++){
+                var date=new DateTime(2026,month,28).AddDays(day);
+                foreach(var off in new[]{TimeSpan.FromMinutes(765),TimeSpan.FromMinutes(-570),TimeSpan.FromHours(-10)}){
+                    string text=CityDate(date,off);
+                    int w=TextRenderer.MeasureText(text,dateFont,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width;
+                    if(w>widest){widest=w;worst=text;}
+                }
+            }
+            lines.Add(String.Format("Date line at {0} px: widest {1} of {2} px ({3})",width,widest,b.Width,worst));
+            if(widest>b.Width)throw new Exception("Date line too wide at "+width);
+        }
+        Fit(760);
+    }
     // Writes frame times for playback to timing.txt. Informational: it does not fail the tests.
     void TimeFrames(){
         var lines=new List<string>{"Screen "+Screen.FromRectangle(Bounds).WorkingArea.Size+", widget "+Size};
+        try{CheckDateFits(lines);}
+        finally{try{File.WriteAllLines("timing.txt",lines);}catch(IOException){}}
         SetWarp(true);
         var watch=System.Diagnostics.Stopwatch.StartNew();
         const int frames=40;
@@ -1282,8 +1332,8 @@ class Sunlight : Form {
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
            ArtworkFor(1201)!=Artwork.Detailed)throw new Exception("Artwork width thresholds");
         var sample=new DateTime(2026,12,14);
-        if(CityDate(sample,TimeSpan.FromHours(-6))!="Mon, Dec 14   (UTC-6:00)"||
-           CityDate(sample,TimeSpan.FromMinutes(345))!="Mon, Dec 14   (UTC+5:45)")
+        if(CityDate(sample,TimeSpan.FromHours(-6))!="Mon, Dec 14, '26  (UTC-6:00)"||
+           CityDate(sample,TimeSpan.FromMinutes(345))!="Mon, Dec 14, '26  (UTC+5:45)")
             throw new Exception("City date format");
         if(Math.Abs(MapY(North))>.001||Math.Abs(MapY(South)-MapHeight)>.001||
            Math.Abs(660*SpanY/(2*Math.PI)-MapHeight)>.5)throw new Exception("Miller extent");
