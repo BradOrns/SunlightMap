@@ -1,3 +1,6 @@
+Solar eclipse predictions by Fred Espenak and Jean Meeus, NASA/GSFC, Five Millennium Catalog of Solar Eclipses.
+https://eclipse.gsfc.nasa.gov/eclipse_besselian_from_mysqldump2.csv
+
 Land, Great Lakes and capital locations: Natural Earth, 1:50m land and lakes and 1:110m populated places, public domain. https://www.naturalearthdata.com/
 City data adapted from city-timezones v1.3.3, https://github.com/kevinroberts/city-timezones (MIT)
 Copyright Kevin Roberts

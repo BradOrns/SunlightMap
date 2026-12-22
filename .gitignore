@@ -2,6 +2,12 @@
 *.zip
 *.pdb
 preview.png
+preview-warp.png
+preview-Total.png
+preview-Annular.png
+preview-Partial.png
+timing.txt
+test-error.txt
 .vs/
 bin/
 obj/
