@@ -180,10 +180,13 @@ partial class Sunlight : Form {
             ((((a&0xff00)*u+(b&0xff00)*t)>>8)&0xff00);
     }
     static readonly int[] sea=new int[2001],land=new int[2001];
+    // Match the half-maximum width of the sunrise/sunset gradient at the equator.
+    const int RimPeak=185,RimSlope=34;
+    const float TerminatorWidth=(float)((1+RimPeak/(double)RimSlope)*660/(2000*Math.PI));
     static Sunlight(){
         for(int i=-1000;i<=1000;i++){
             int t=Math.Min(256,Math.Max(0,(i+200)*256/270)),h=Math.Max(0,i*256/1000);
-            int rim=Math.Max(0,185-Math.Abs(i)*34);
+            int rim=Math.Max(0,RimPeak-Math.Abs(i)*RimSlope);
             sea[i+1000]=Mix(Mix(0x0a152b,Mix(0x17506b,0x30869a,h),t),0xffc76e,rim);
             land[i+1000]=Mix(Mix(0x354969,Mix(0x7aa599,0xb0c6ad,h),t),0xffd18a,rim);
         }
@@ -260,7 +263,7 @@ partial class Sunlight : Form {
                 if(v.Length>10)int.TryParse(v[10],out savedDpi);
                 showSunPath=v.Length<9||v[8]!="0";
                 showMoonPath=v.Length<10||v[9]!="0";
-                showShadow=v.Length<12||v[11]!="0";
+                // Slot 11 is reserved for older builds. Eclipse shadows are always on.
                 showCenter=v.Length>12&&v[12]=="1";
                 hideSymbols=v.Length>13&&v[13]=="1";
                 TopMost=v[3]=="1";format24=v[4]=="1";
@@ -362,7 +365,7 @@ partial class Sunlight : Form {
             var values=new[]{rect.Width.ToString(),rect.Left.ToString(),rect.Top.ToString(),TopMost?"1":"0",format24?"1":"0"}
                 .Concat(chosen.Select(p=>p==null?"":p.id))
                 .Concat(new[]{(warp?sunPathBeforeWarp:showSunPath)?"1":"0",(warp?moonPathBeforeWarp:showMoonPath)?"1":"0",(fullScreen?normalDpi:windowDpi).ToString(),
-                    showShadow?"1":"0",showCenter?"1":"0",hideSymbols?"1":"0"});
+                    "1",showCenter?"1":"0",hideSymbols?"1":"0"});
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             using(var writer=new StreamWriter(file,new UTF8Encoding(false))){
                 foreach(string value in values)writer.WriteLine(value);

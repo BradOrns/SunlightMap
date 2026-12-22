@@ -17,7 +17,7 @@ Both dashed paths are on by default. Each arrow marks one hour.
 Right-click to show or hide the Sun and Moon paths independently.
 
 Right-click > Solar eclipses > Select eclipse. Choose a date and Replay
-or Go to peak. Try April 8, 2024 and February 6, 2027. A small gold ring
+or Go to peak. Try April 8, 2024 and February 6, 2027. A small gray ring
 marks the shadow center. Enable Show central path for the track.
 Hover over the shaded area for local solar obscuration.
 

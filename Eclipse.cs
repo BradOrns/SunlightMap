@@ -78,7 +78,7 @@ partial class Sunlight {
         }
     }
 
-    bool showShadow=true,showCenter,hideSymbols;
+    bool showCenter,hideSymbols;
     Shadow shadow;
     Eclipse replay;
     readonly double[] east=new double[W],meridian=new double[W];
@@ -86,7 +86,7 @@ partial class Sunlight {
         var e=Catalog.FirstOrDefault(v=>Math.Abs((utc-v.Origin).TotalHours)<=3);
         shadow=e==null?null:new Shadow(e,utc);
         var m=shadow;
-        if(m==null||!showShadow)return;
+        if(m==null)return;
         for(int x=0;x<W;x++){
             double h=m.Mu+((x+.5)*360/W-180)*Rad;
             east[x]=Math.Sin(h);meridian[x]=Math.Cos(h);
@@ -106,16 +106,16 @@ partial class Sunlight {
                 double inner=m.L2-z*m.F2,d=Math.Sqrt(d2);
                 double f=Shadow.Coverage(d,outer,inner);
                 int i=y*W+x;
-                // Enhance the penumbra for teaching. The gold rim marks annularity.
+                // Enhance the penumbra for teaching. The black rim marks annularity.
                 int color=Mix(pixels[i],0x030518,(int)(231*f));
                 if(d<=Math.Abs(inner))color=inner<0?0x01020a:
-                    inner-d<.0038?0xffcb67:Mix(color,0x100e21,150);
+                    inner-d<.0038?0x000000:Mix(color,0x100e21,150);
                 pixels[i]=Opaque|color;
             }
         }
     }
     string ShadowTip(double lat,double lon){
-        if(shadow==null||!showShadow)return "";
+        if(shadow==null)return "";
         string phase;
         double f=shadow.Local(lat,lon,out phase);
         if(f<=0)return "";
@@ -124,14 +124,15 @@ partial class Sunlight {
     // A locator, not a depiction of the width of totality or annularity.
     void DrawLocator(Graphics g){
         double lat,lon;
-        if(shadow==null||!showShadow||!shadow.Center(out lat,out lon)||lat<South||lat>North)return;
+        if(shadow==null||!shadow.Center(out lat,out lon)||lat<South||lat>North)return;
         float x=(float)(330+lon*660/360),y=MapY(lat);
-        using(var rim=new Pen(Color.FromArgb(235,255,222,145),.95f))
-        using(var edge=new Pen(Color.FromArgb(190,5,10,22),2.1f)){
+        using(var rim=new Pen(EclipseGray,.95f))
+        using(var edge=new Pen(Color.Black,2.1f)){
             foreach(var pen in new[]{edge,rim})
                 for(int i=-1;i<=1;i++)g.DrawEllipse(pen,x+660*i-4,y-4,8,8);
         }
     }
+    static readonly Color EclipseGray=Color.FromArgb(168,168,168);
     Eclipse trackEvent;
     readonly List<PointF> centerTrack=new List<PointF>();
     void DrawCenter(Graphics g){
@@ -145,7 +146,7 @@ partial class Sunlight {
                     centerTrack.Add(new PointF((float)(330+lon*660/360),MapY(lat)));
             }
         }
-        using(var pen=new Pen(Color.FromArgb(210,255,210,115),1f)){
+        using(var pen=new Pen(EclipseGray,TerminatorWidth)){
             pen.DashStyle=DashStyle.Dash;
             var part=new List<PointF>();
             foreach(var p in centerTrack){

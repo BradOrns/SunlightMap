@@ -34,7 +34,6 @@ partial class Sunlight {
 
     void Visit(Eclipse e,bool play){
         SetWarp(true);
-        if(!showShadow){showShadow=true;Save();}
         warpAnchor=DateTime.UtcNow;
         SetOffset((play?e.Origin.AddHours(-3):e.Peak)-warpAnchor);
         replay=play?e:null;
@@ -76,9 +75,6 @@ partial class Sunlight {
     ToolStripMenuItem EclipseMenu(){
         var menu=new ToolStripMenuItem("Solar eclipses");
         var items=menu.DropDownItems;
-        items.Add(new ToolStripMenuItem("Show eclipse shadows",null,delegate{
-            showShadow=!showShadow;RefreshTime(true);Save();
-        }){Checked=showShadow});
         items.Add(new ToolStripMenuItem("Show central path",null,delegate{
             showCenter=!showCenter;Invalidate();Save();
         }){Checked=showCenter});

@@ -44,14 +44,11 @@ partial class Sunlight {
         System.Threading.Thread.Sleep(50);
         RefreshTime();
         if(now!=savedTime)throw new Exception("Paused eclipse drift");
-        var oldColor=pixels[(int)(MapY(25.29)*H/MapHeight)*W+(int)((180-104.13)*5)];
-        showShadow=false;
-        RefreshTime(true);
-        if(oldColor==pixels[(int)(MapY(25.29)*H/MapHeight)*W+(int)((180-104.13)*5)])
-            throw new Exception("Eclipse shading");
-        showShadow=true;
-        RefreshTime(true);
+        int core=pixels[(int)(MapY(25.29)*H/MapHeight)*W+(int)((180-104.13)*5)];
+        if(core!=(Opaque|0x01020a))throw new Exception("Missing total eclipse shadow");
         using(var menu=EclipseMenu()){
+            if(menu.DropDownItems.Cast<ToolStripItem>().Any(item=>item.Text=="Show eclipse shadows"))
+                throw new Exception("Unexpected shadow toggle");
             menu.DropDownItems["next"].PerformClick();
             if(now<=total.Peak)throw new Exception("Next eclipse");
         }

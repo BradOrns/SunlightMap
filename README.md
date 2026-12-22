@@ -72,8 +72,8 @@ During playback, scroll through the slowest rate to reverse. When switching to a
 
 Right-click **Solar eclipses → Select eclipse…**. Choose **2024 Apr 08** for totality or **2027 Feb 06** for annularity. Double-click a row to pause at greatest eclipse, or choose **Replay** to run the six-hour calculation window at five minutes per second. **Previous eclipse** and **Next eclipse** jump to peak. Replay stops at the end of the window. The selector uses the existing ±100-year Time warp range.
 
-- **Show eclipse shadows** shades the daylight map by the fraction of the Sun covered. Hover over the shadow or a city pin for estimated local obscuration. Darkness is enhanced for teaching and does not predict sky brightness.
-- The small gold circle locates the shadow axis. Its size is symbolic. **Show central path** draws the track of that axis. Partial eclipses have no central path. An annular core has a gold rim, and a total core is dark. A hybrid event changes between these phases.
+- Eclipse shadows always shade the daylight map by the fraction of the Sun covered. Hover over the shadow or a city pin for estimated local obscuration. Darkness is enhanced for teaching and does not predict sky brightness.
+- The small gray circle locates the shadow axis. Its size is symbolic. **Show central path** draws a thin dashed gray line along that axis. Partial eclipses have no central path. An annular core has a black rim, and a total core is dark. A hybrid event changes between these phases.
 - **Hide Sun and Moon during eclipses** clears the enlarged symbols during the calculation window. Their centers show the overhead points. The actual shadow can be far away.
 - The map crops the polar regions. Some shadows or tracks can fall outside the view. Times use NASA's tabulated ΔT and approximate UT as UTC. Future predictions can change. The model uses a smooth Earth and Moon and a geometric horizon, so exact contact timing and visibility at the edge of the shadow are approximate.
 
