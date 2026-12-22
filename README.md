@@ -53,6 +53,8 @@ The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those l
 
 Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
 
+![Time warp at 9:25 AM Central on February 6, 2027: the Moon covers the Sun over Brazil, about 35 minutes before the peak of that day's annular solar eclipse](time-warp-eclipse.webp)
+
 1. Right-click the map and click **Time warp**. The Sun and Moon paths go off, so the map is easier to read. To see a path during Time warp, right-click and turn it on.
 2. Turn the mouse wheel away from you to move forward one hour for each notch. Turn it toward you to move back.
 3. Hold **Shift** and turn the wheel to move one day for each notch.
@@ -68,6 +70,7 @@ While Time warp is on, the clocks are violet, and a banner at the top of the map
 - **Follow the Moon for a month.** Turn the wheel until the Sun is over one of your city pins, so it is about noon there. Then hold **Shift** and turn the wheel slowly. Each day, at the same time, the Moon is about 12° farther east. It also moves north and south of the equator, so it draws a wave across the map in about four weeks. Hover over the Moon to see its phase change from New Moon to Full Moon and back.
 - **Follow the Sun for a year.** Hold **Shift** and turn the wheel through 365 days. The Sun moves north to the Tropic of Cancer (the upper coral line) in June and south to the Tropic of Capricorn (the lower coral line) in December. It also drifts a few degrees east and west. Together, these two movements make a figure-eight shape called the *analemma*.
 - **See the seasons in the shadow.** Go to about March 20 or September 22 (the equinoxes). The edge of night runs almost straight from north to south, and every place gets about 12 hours of daylight. Go to about June 21 or December 21 (the solstices). The edge of night curves far over one pole, which gets 24 hours of daylight, while the other pole gets none.
+- **Find an eclipse.** At a New Moon, the Moon sometimes passes directly over the Sun. The picture above shows February 6, 2027, the day of an annular solar eclipse.
 - **Plan a day.** Move to a date and hover over a city pin to see its sunrise, sunset, moonrise, and moonset times for that date, such as a birthday or a trip.
 - **Ask a question first.** In a class, ask the students to guess where the Sun or Moon will be in 6 hours, a week, or a month. Then use the wheel to show the answer.
 
