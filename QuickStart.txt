@@ -21,6 +21,7 @@ or Go to peak. Try April 8, 2024 and February 6, 2027. A small gray ring
 marks the shadow center. Enable Show central path for the track.
 Hover over the shaded area for local solar obscuration.
 
+Click Time Warp at the top to explore time. Click Now to return to live time.
 Time warp disables resizing. Space plays or pauses. Scroll or use arrows.
                Paused step       Playing (simulated time per second)
 No modifier    1 hour            1, 3, 6, 12 or 24 hours

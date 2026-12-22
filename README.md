@@ -29,7 +29,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 7. Drag the map to move the widget. Double-click the map or press **F11** for full screen. Repeat to restore the previous size and position. The map stays centered without stretching.
 8. Outside Time warp and full screen, hold **Ctrl** and turn the mouse wheel to resize the widget. You can also use **Ctrl + Plus** and **Ctrl + Minus**. Press **Ctrl + 0** to reset the size for the current display.
 9. Right-click the map to turn on **Start with Windows**, **Always on top**, or **24-hour clocks**.
-10. Right-click the map and click **Time warp** to move through time with the mouse wheel. See [Time warp](#time-warp).
+10. Click **Time Warp** at the top of the map to move through time with the mouse wheel. See [Time warp](#time-warp).
 
 Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
 
@@ -55,7 +55,7 @@ The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those l
 
 Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
 
-Right-click **Time warp**. Scroll forward or back, or use the right and left arrow keys. Press **Space** to play or pause. The banner shows simulated UTC and the playback rate. The city clocks show local times in violet.
+Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Press **Space** to play or pause. The banner shows simulated UTC and the playback rate. The city clocks show local times in violet.
 
 | Modifier | Paused, per step | Playing, simulated time per second |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Right-click **Time warp**. Scroll forward or back, or use the right and left arr
 
 During playback, scroll through the slowest rate to reverse. When switching to a range that excludes the current rate, the first notch selects the slowest speed in the scroll direction. The rate stays selected after releasing the keys. Resizing is disabled in Time warp.
 
-**Home** or **Now** returns to current time. **Esc** exits full screen first, then Time warp. The original Sun and Moon path settings return when you leave Time warp. The app always opens at current time in the saved windowed position.
+**Now** exits Time warp and restores resizing. **Home** returns to the current time while keeping Time warp active. **Esc** exits full screen first, then Time warp. The original Sun and Moon path settings return when you leave Time warp. The app always opens at current time in the saved windowed position.
 
 ### Solar eclipses
 

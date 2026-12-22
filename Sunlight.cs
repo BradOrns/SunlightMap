@@ -234,7 +234,8 @@ partial class Sunlight : Form {
     // Path choices from before Time warp. Time warp hides both paths, and leaving it restores
     // these. Settings saved during Time warp keep these values.
     bool sunPathBeforeWarp,moonPathBeforeWarp;
-    RectangleF nowButton;
+    static readonly RectangleF warpButton=new RectangleF(12,8,76,22);
+    static readonly RectangleF nowButton=new RectangleF(88,8,46,22);
     readonly Timer playTimer=new Timer{Interval=40};
     readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
 
@@ -619,44 +620,49 @@ partial class Sunlight : Form {
         if(shadow!=null)
             return shadow.Event.Kind.ToUpperInvariant()+" ECLIPSE   ·   "+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
         if(warpRate==0 && warpOffset==TimeSpan.Zero)
-            return "TIME WARP   ·   Wheel: hours   ·   Ctrl: minutes   ·   Shift: days   ·   Both: 10 s";
-        return "TIME WARP   "+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
+            return "Wheel: hours   ·   Ctrl: minutes   ·   Shift: days   ·   Both: 10 s";
+        return now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
     }
     // A dark violet banner and violet clocks show that the map is not live.
     static readonly Color WarpInk=Color.FromArgb(0xc6,0xb2,0xff),WarpMuted=Color.FromArgb(0x9a,0x8c,0xcc);
-    void DrawWarpBanner(Graphics g){
-        string text=WarpBanner();
-        bool showNow=warpOffset!=TimeSpan.Zero||warpRate!=0;
-        using(var font=Face(10.5f,true))
-        using(var back=new SolidBrush(Color.FromArgb(225,0x1d,0x14,0x40)))
-        using(var edge=new Pen(WarpInk,.8f))
-        using(var ink=new SolidBrush(WarpInk)){
-            var size=g.MeasureString(text,font,PointF.Empty,StringFormat.GenericTypographic);
-            const float pad=9,height=20,gap=6;
-            float nowWidth=showNow?g.MeasureString("Now",font,PointF.Empty,StringFormat.GenericTypographic).Width+2*pad:0;
-            float total=size.Width+2*pad+(showNow?gap+nowWidth:0);
-            float x=(660-total)/2,y=8;
-            using(var pill=Rounded(size.Width+2*pad,height,height/2)){
-                var state=g.Save();
-                g.TranslateTransform(x,y);
-                g.FillPath(back,pill);g.DrawPath(edge,pill);
+    void DrawTimeSwitch(Graphics g){
+        var accent=warp?WarpInk:C(0x73dfd7);
+        using(var font=Face(11,true))
+        using(var ink=new SolidBrush(accent))
+        using(var dark=new SolidBrush(warp?C(0x1d1440):C(0x101d30)))
+        using(var edge=new Pen(accent,.8f))
+        using(var align=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap})
+        using(var pill=Rounded(warpButton.Width+nowButton.Width,warpButton.Height,11)){
+            var state=g.Save();
+            g.TranslateTransform(warpButton.X,warpButton.Y);
+            g.FillPath(dark,pill);
+            var clip=g.Save();
+            g.SetClip(warp?new RectangleF(0,0,warpButton.Width,22):new RectangleF(warpButton.Width,0,nowButton.Width,22),CombineMode.Intersect);
+            g.FillPath(ink,pill);
+            g.Restore(clip);
+            g.DrawPath(edge,pill);
+            g.Restore(state);
+            g.DrawString("Time Warp",font,warp?dark:ink,warpButton,align);
+            g.DrawString("Now",font,warp?ink:dark,nowButton,align);
+            if(!warp)return;
+
+            string text=WarpBanner();
+            float width=Math.Min(504,g.MeasureString(text,font).Width+16);
+            using(var status=Rounded(width,22,11)){
+                state=g.Save();
+                g.TranslateTransform(nowButton.Right+6,warpButton.Top);
+                g.FillPath(dark,status);
+                g.DrawPath(edge,status);
+                g.DrawString(text,font,ink,new RectangleF(0,0,width,22),align);
                 g.Restore(state);
-            }
-            g.DrawString(text,font,ink,x+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
-            if(!showNow){nowButton=RectangleF.Empty;return;}
-            nowButton=new RectangleF(x+size.Width+2*pad+gap,y,nowWidth,height);
-            using(var pill=Rounded(nowWidth,height,height/2))
-            using(var dark=new SolidBrush(Color.FromArgb(0x1d,0x14,0x40))){
-                var state=g.Save();
-                g.TranslateTransform(nowButton.X,y);
-                g.FillPath(ink,pill);
-                g.Restore(state);
-                g.DrawString("Now",font,dark,nowButton.X+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
             }
         }
     }
-    bool OverNow(Point p){
-        return warp && !nowButton.IsEmpty && nowButton.Contains((p.X-offsetX)/scale,(p.Y-offsetY)/scale);
+    bool? ModeAt(Point p){
+        float x=(p.X-offsetX)/scale,y=(p.Y-offsetY)/scale;
+        if(warpButton.Contains(x,y))return true;
+        if(nowButton.Contains(x,y))return false;
+        return null;
     }
 
     static GraphicsPath Rounded(float w,float h,float radius){
@@ -725,14 +731,11 @@ partial class Sunlight : Form {
             menu.Items.Add(PathItem(true));
             menu.Items.Add(EclipseMenu());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Time warp",null,delegate{SetWarp(!warp);}){Checked=warp,ShortcutKeyDisplayString=warp?"Esc":""});
             if(warp){
                 menu.Items.Add(new ToolStripMenuItem(warpRate==0?"Play":"Pause",null,
                     delegate{Play(warpRate==0);}){ShortcutKeyDisplayString="Space"});
-                menu.Items.Add(new ToolStripMenuItem("Back to now",null,delegate{GoLive();Invalidate();})
-                    {ShortcutKeyDisplayString="Home",Enabled=warpOffset!=TimeSpan.Zero||warpRate!=0});
+                menu.Items.Add(new ToolStripSeparator());
             }
-            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem(fullScreen?"Restore window":"Full screen",null,delegate{ToggleScreen();}){ShortcutKeyDisplayString="F11"});
             menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
             menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
@@ -743,7 +746,11 @@ partial class Sunlight : Form {
             menu.Closed+=delegate{BeginInvoke((Action)menu.Dispose);};menu.Show(this,e.Location);return;
         }
         if(e.Button!=MouseButtons.Left)return;
-        if(OverNow(e.Location)){GoLive();Invalidate();return;}
+        var mode=ModeAt(e.Location);
+        if(mode.HasValue){
+            if(mode.Value!=warp)SetWarp(mode.Value);
+            return;
+        }
         if(e.Clicks==2){ToggleScreen();return;}
         if(e.Y>=offsetY+S(MapHeight)&&e.Y<offsetY+S(WidgetHeight)&&e.X>=offsetX&&e.X<offsetX+S(660)){
             boxes[Math.Min(2,(e.X-offsetX)*3/S(660))].Focus();return;
@@ -946,7 +953,9 @@ partial class Sunlight : Form {
             Location=new Point(dragOrigin.X+dx,dragOrigin.Y+dy);
             return;
         }
-        Cursor=OverNow(e.Location)?Cursors.Hand:Cursors.Default;
+        bool onSwitch=ModeAt(e.Location).HasValue;
+        Cursor=onSwitch?Cursors.Hand:Cursors.Default;
+        if(onSwitch){tips.SetToolTip(this,"");return;}
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
@@ -1145,7 +1154,7 @@ partial class Sunlight : Form {
             Dot(g,BackColor,px,py,6);Dot(g,colors[j],px,py,4);Dot(g,BackColor,px,py,1.5f);
         }
         DrawLocator(g);
-        if(warp)DrawWarpBanner(g);
+        DrawTimeSwitch(g);
         g.Restore(state);
         using(var pen=new Pen(C(0x2a3b52),.7f)){
             g.DrawLine(pen,220,MapHeight+10,220,MapHeight+60);g.DrawLine(pen,440,MapHeight+10,440,MapHeight+60);
@@ -1279,7 +1288,9 @@ partial class Sunlight : Form {
         if(nowButton.IsEmpty)throw new Exception("Now button");
         var center=new Point((int)((nowButton.X+nowButton.Width/2)*scale),(int)((nowButton.Y+nowButton.Height/2)*scale));
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,center.X,center.Y,0));
-        if(warpOffset!=TimeSpan.Zero||!warp)throw new Exception("Now button returns live");
+        if(warpOffset!=TimeSpan.Zero||warp||!showSunPath||!showMoonPath)throw new Exception("Now button returns live");
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(48),S(19),0));
+        if(!warp)throw new Exception("Time Warp button");
         HandleWheel(240,Keys.None);
         ProcessCmdKey(ref msg,Keys.Home);
         if(warpOffset!=TimeSpan.Zero)throw new Exception("Home returns live");

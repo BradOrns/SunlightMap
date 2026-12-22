@@ -126,11 +126,8 @@ partial class Sunlight {
         double lat,lon;
         if(shadow==null||!shadow.Center(out lat,out lon)||lat<South||lat>North)return;
         float x=(float)(330+lon*660/360),y=MapY(lat);
-        using(var rim=new Pen(EclipseGray,.95f))
-        using(var edge=new Pen(Color.Black,2.1f)){
-            foreach(var pen in new[]{edge,rim})
-                for(int i=-1;i<=1;i++)g.DrawEllipse(pen,x+660*i-4,y-4,8,8);
-        }
+        using(var rim=new Pen(Color.FromArgb(112,112,112),.95f))
+            for(int i=-1;i<=1;i++)g.DrawEllipse(rim,x+660*i-4,y-4,8,8);
     }
     static readonly Color EclipseGray=Color.FromArgb(168,168,168);
     Eclipse trackEvent;
