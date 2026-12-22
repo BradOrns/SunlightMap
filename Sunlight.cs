@@ -235,8 +235,8 @@ partial class Sunlight : Form {
     // Path choices from before Time warp. Time warp hides both paths, and leaving it restores
     // these. Settings saved during Time warp keep these values.
     bool sunPathBeforeWarp,moonPathBeforeWarp;
-    static readonly RectangleF warpButton=new RectangleF((660-76-46)/2,8,76,22);
-    static readonly RectangleF nowButton=new RectangleF(warpButton.Right,8,46,22);
+    static readonly RectangleF nowButton=new RectangleF((660-46-76)/2,8,46,22);
+    static readonly RectangleF warpButton=new RectangleF(nowButton.Right,8,76,22);
     readonly Timer playTimer=new Timer{Interval=40};
     readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
 
@@ -639,10 +639,12 @@ partial class Sunlight : Form {
         using(var align=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap})
         using(var pill=Rounded(warpButton.Width+nowButton.Width,warpButton.Height,11)){
             var state=g.Save();
-            g.TranslateTransform(warpButton.X,warpButton.Y);
+            g.TranslateTransform(nowButton.X,nowButton.Y);
             g.FillPath(dark,pill);
             var clip=g.Save();
-            g.SetClip(warp?new RectangleF(0,0,warpButton.Width,22):new RectangleF(warpButton.Width,0,nowButton.Width,22),CombineMode.Intersect);
+            var active=warp?warpButton:nowButton;
+            active.Offset(-nowButton.X,-nowButton.Y);
+            g.SetClip(active,CombineMode.Intersect);
             g.FillPath(ink,pill);
             g.Restore(clip);
             g.DrawPath(edge,pill);
@@ -1295,7 +1297,7 @@ partial class Sunlight : Form {
         var center=new Point((int)((nowButton.X+nowButton.Width/2)*scale),(int)((nowButton.Y+nowButton.Height/2)*scale));
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,center.X,center.Y,0));
         if(warpOffset!=TimeSpan.Zero||warp||!showSunPath||!showMoonPath)throw new Exception("Now button returns live");
-        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(307),S(19),0));
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(353),S(19),0));
         if(!warp)throw new Exception("Time Warp button");
         HandleWheel(240,Keys.None);
         ProcessCmdKey(ref msg,Keys.Home);

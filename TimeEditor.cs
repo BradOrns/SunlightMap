@@ -106,7 +106,7 @@ partial class Sunlight {
         SetWarp(true);
         using(var bmp=new Bitmap(Width,Height))
         using(var g=Graphics.FromImage(bmp))OnPaint(new PaintEventArgs(g,ClientRectangle));
-        if(warpButton.Left+nowButton.Right!=660||Math.Abs(bannerBounds.Left+bannerBounds.Right-660)>.01||
+        if(nowButton.Left+warpButton.Right!=660||nowButton.Right!=warpButton.Left||Math.Abs(bannerBounds.Left+bannerBounds.Right-660)>.01||
            bannerBounds.Top!=BannerTop||!WarpBanner().Contains("UTC"))throw new Exception("Time controls");
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(330),S(BannerTop+11),0));
         if(!editingTime)throw new Exception("Banner click");
