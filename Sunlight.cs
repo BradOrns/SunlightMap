@@ -1078,9 +1078,9 @@ class Sunlight : Form {
             foreach(double lat in new[]{Tropic,0,-Tropic})g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
         if(showSunPath)DrawTrack(g,false,sunTrack);
         if(showMoonPath)DrawTrack(g,true,moonTrack);
-        // The Moon passes under the Sun: draw the Moon first so the Sun covers it.
-        for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
+        // The Moon passes over the Sun, as in a solar eclipse: draw the Sun first so the Moon covers it.
         for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
+        for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
         for(int j=0;j<chosen.Length;j++){
             var point=chosen[j];
             if(point==null)continue;
