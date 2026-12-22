@@ -1,8 +1,8 @@
 # SunlightMap
 
-SunlightMap is a lightweight (749 KB), resizable Windows 11 desktop widget packaged as a single, zero-dependency, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
+SunlightMap is a lightweight (768 KB), resizable Windows 11 desktop widget packaged as a single, zero-dependency, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
 
-**[Download SunlightMap v1.0.5 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.0.5/SunlightMap_v1.0.5.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
+**[Download SunlightMap v1.1.0 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.1.0/SunlightMap_v1.1.0.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
 
 ![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
@@ -18,7 +18,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 
 ## Get started
 
-1. Extract `SunlightMap_v1.0.5.zip` to a folder that you will keep.
+1. Extract `SunlightMap_v1.1.0.zip` to a folder that you will keep.
 2. Double-click `SunlightMap.exe`.
 3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
 4. Click a city name below the map.

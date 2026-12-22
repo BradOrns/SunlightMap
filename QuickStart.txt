@@ -1,4 +1,4 @@
-SunlightMap 1.0.5 for Windows 11
+SunlightMap 1.1.0 for Windows 11
 
 Extract the ZIP to a folder you want to keep. Run SunlightMap.exe.
 No installer or internet connection is required.
