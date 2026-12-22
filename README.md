@@ -55,7 +55,7 @@ The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those l
 
 Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
 
-Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Press **Space** to play or pause. The centered banner over Antarctica shows simulated UTC and the playback rate. The city clocks show local times in violet.
+Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Click **Play** or **Pause** in the centered banner over Antarctica, or press **Space** to switch between them. The highlighted side shows the current state. Pausing preserves the displayed speed and direction. The city clocks show local times in violet.
 
 Click the **date and time** at the bottom of the map to pause and edit it. Type a UTC timestamp such as `2027-02-06 15:48:02`, then press **Enter** or click **Apply**. The map stays paused at that instant. Press **Esc** or click **Cancel** to discard the edit and resume any previous playback. You can omit seconds, or enter just a date for midnight UTC.
 

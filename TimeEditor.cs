@@ -36,14 +36,35 @@ partial class Sunlight {
     bool OverBanner(Point p){
         return warp&&bannerBounds.Contains((p.X-offsetX)/scale,(p.Y-offsetY)/scale);
     }
+    const int PlayWidth=44,PauseWidth=50,PlaybackWidth=PlayWidth+PauseWidth;
+    bool? PlaybackAt(Point p){
+        if(editingTime||!OverBanner(p))return null;
+        float x=(p.X-offsetX)/scale;
+        if(x<bannerBounds.Right-PlaybackWidth)return null;
+        return x<bannerBounds.Right-PauseWidth;
+    }
     void DrawTimeBanner(Graphics g,Font font,StringFormat align,Brush dark,Brush ink,Pen edge){
         string text=WarpBanner();
-        float width=editingTime?360:Math.Min(620,g.MeasureString(text,font).Width+22);
+        // Keep both click targets stationary when the time, rate or playback state changes.
+        float width=editingTime?360:shadow==null?396:516;
         bannerBounds=new RectangleF((660-width)/2,BannerTop,width,22);
         var state=g.Save();
         g.TranslateTransform(bannerBounds.X,BannerTop);
         using(var shape=Rounded(width,22,11)){
             g.FillPath(dark,shape);
+            if(!editingTime){
+                float left=width-PlaybackWidth;
+                bool playing=warpRate!=0;
+                var play=new RectangleF(left,0,PlayWidth,22);
+                var pause=new RectangleF(play.Right,0,PauseWidth,22);
+                var clip=g.Save();
+                g.SetClip(playing?play:pause,System.Drawing.Drawing2D.CombineMode.Intersect);
+                g.FillPath(ink,shape);
+                g.Restore(clip);
+                g.DrawLine(edge,left,0,left,22);
+                g.DrawString("Play",font,playing?dark:ink,play,align);
+                g.DrawString("Pause",font,playing?ink:dark,pause,align);
+            }
             g.DrawPath(edge,shape);
         }
         if(editingTime){
@@ -56,7 +77,7 @@ partial class Sunlight {
                 g.FillRectangle(dark,error);
                 g.DrawString("Invalid UTC date or time. Use YYYY-MM-DD HH:mm:ss",font,Brushes.LightSalmon,error,align);
             }
-        }else g.DrawString(text,font,ink,new RectangleF(0,0,width,22),align);
+        }else g.DrawString(text,font,ink,new RectangleF(0,0,width-PlaybackWidth,22),align);
         g.Restore(state);
     }
     void BeginTimeEdit(){
@@ -108,6 +129,21 @@ partial class Sunlight {
         using(var g=Graphics.FromImage(bmp))OnPaint(new PaintEventArgs(g,ClientRectangle));
         if(nowButton.Left+warpButton.Right!=660||nowButton.Right!=warpButton.Left||Math.Abs(bannerBounds.Left+bannerBounds.Right-660)>.01||
            bannerBounds.Top!=BannerTop||!WarpBanner().Contains("UTC"))throw new Exception("Time controls");
+        var pauseX=S((int)bannerBounds.Right-PauseWidth/2);
+        var playX=S((int)bannerBounds.Right-PauseWidth-PlayWidth/2);
+        var y=S(BannerTop+11);
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,playX,y,0));
+        if(editingTime||!playClock.IsRunning)throw new Exception("Banner Play");
+        HandleWheel(-120,Keys.Control);
+        var rate=warpRate;
+        using(var frame=new Bitmap(Width,Height)){
+            DrawToBitmap(frame,ClientRectangle);
+            frame.Save("preview-playing.png",System.Drawing.Imaging.ImageFormat.Png);
+        }
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,pauseX,y,0));
+        if(editingTime||playClock.IsRunning||warpRate!=0)throw new Exception("Banner Pause");
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,playX,y,0));
+        if(warpRate!=rate||rate>=0)throw new Exception("Banner resume speed");
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(330),S(BannerTop+11),0));
         if(!editingTime)throw new Exception("Banner click");
         timeEntry.Text="2027-02-29 15:48:02";

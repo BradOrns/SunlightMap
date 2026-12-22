@@ -624,9 +624,9 @@ partial class Sunlight : Form {
         return (rate>0?"Forward":"Reverse")+", 1 s = "+unit;
     }
     string WarpBanner(){
-        if(shadow!=null)
-            return shadow.Event.Kind.ToUpperInvariant()+" ECLIPSE   ·   "+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
-        return now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
+        string prefix=shadow==null?"":shadow.Event.Kind.ToUpperInvariant()+" ECLIPSE   ·   ";
+        return prefix+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+
+            "   ·   "+WarpRateText(warpRate==0?resumeRate:warpRate);
     }
     // A dark violet banner and violet clocks show that the map is not live.
     static readonly Color WarpInk=Color.FromArgb(0xc6,0xb2,0xff),WarpMuted=Color.FromArgb(0x9a,0x8c,0xcc);
@@ -721,7 +721,9 @@ partial class Sunlight : Form {
     protected override void OnMouseDown(MouseEventArgs e){
         if(edit>=0)Commit(edit);
         if(e.Button==MouseButtons.Left && OverBanner(e.Location)){
-            if(!editingTime)BeginTimeEdit();
+            var playback=PlaybackAt(e.Location);
+            if(playback.HasValue)Play(playback.Value);
+            else if(!editingTime)BeginTimeEdit();
             else EndTimeEdit((e.X-offsetX)/scale<CancelX);
             return;
         }
@@ -735,11 +737,6 @@ partial class Sunlight : Form {
             menu.Items.Add(PathItem(true));
             menu.Items.Add(EclipseMenu());
             menu.Items.Add(new ToolStripSeparator());
-            if(warp){
-                menu.Items.Add(new ToolStripMenuItem(warpRate==0?"Play":"Pause",null,
-                    delegate{Play(warpRate==0);}){ShortcutKeyDisplayString="Space"});
-                menu.Items.Add(new ToolStripSeparator());
-            }
             menu.Items.Add(new ToolStripMenuItem(fullScreen?"Restore window":"Full screen",null,delegate{ToggleScreen();}){ShortcutKeyDisplayString="F11"});
             menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
             menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
@@ -961,7 +958,12 @@ partial class Sunlight : Form {
         }
         bool onSwitch=ModeAt(e.Location).HasValue||OverBanner(e.Location);
         Cursor=onSwitch?Cursors.Hand:Cursors.Default;
-        if(onSwitch){tips.SetToolTip(this,OverBanner(e.Location)&&!editingTime?"Click to edit UTC date and time":"");return;}
+        if(onSwitch){
+            var playback=PlaybackAt(e.Location);
+            tips.SetToolTip(this,playback.HasValue?(playback.Value?"Play (Space)":"Pause (Space)"):
+                OverBanner(e.Location)&&!editingTime?"Click to edit UTC date and time":"");
+            return;
+        }
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
