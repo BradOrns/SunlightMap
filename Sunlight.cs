@@ -229,13 +229,14 @@ partial class Sunlight : Form {
     // Simulated hours per real second while playing; zero when stopped.
     double warpRate;
     static readonly double[] WarpRates={-24,-12,-6,-3,-1,1,3,6,12,24};
-    static readonly TimeSpan WarpLimit=TimeSpan.FromDays(100*365.25);
+    static readonly DateTime FirstUtc=DateTime.SpecifyKind(DateTime.MinValue,DateTimeKind.Utc);
+    static readonly DateTime LastUtc=new DateTime(9999,12,31,23,59,59,DateTimeKind.Utc);
     int wheelRemainder;
     // Path choices from before Time warp. Time warp hides both paths, and leaving it restores
     // these. Settings saved during Time warp keep these values.
     bool sunPathBeforeWarp,moonPathBeforeWarp;
-    static readonly RectangleF warpButton=new RectangleF(12,8,76,22);
-    static readonly RectangleF nowButton=new RectangleF(88,8,46,22);
+    static readonly RectangleF warpButton=new RectangleF((660-76-46)/2,8,76,22);
+    static readonly RectangleF nowButton=new RectangleF(warpButton.Right,8,46,22);
     readonly Timer playTimer=new Timer{Interval=40};
     readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
 
@@ -271,6 +272,7 @@ partial class Sunlight : Form {
                 for(int i=0;i<3;i++)chosen[i]=places.FirstOrDefault(p=>p.id==v[5+i]);
             }
         }catch(Exception){}
+        InitTimeEditor();
         focusTarget.Size=new Size(1,1);Controls.Add(focusTarget);
         for(int i=0;i<3;i++){
             int n=i;
@@ -433,7 +435,7 @@ partial class Sunlight : Form {
             }
             t=warpAnchor+warpOffset;
         }
-        bool changed=force||t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
+        bool changed=force||warp&&t.Second!=now.Second||t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
         now=t;
         if(changed){
             Light(t);
@@ -482,6 +484,7 @@ partial class Sunlight : Form {
             int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
             list.SetBounds(offsetX+Math.Min(S(edit*220),S(330)),offsetY+S(MapHeight-6)-h,S(330),h);
         }
+        LayoutTimeEditor();
         if(ready && Visible)Refresh();
         else Invalidate();
     }
@@ -495,6 +498,10 @@ partial class Sunlight : Form {
         LayoutWidget(width,origin,r);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+        if(editingTime){
+            if(keys==Keys.Enter||keys==Keys.Escape){EndTimeEdit(keys==Keys.Enter);return true;}
+            return base.ProcessCmdKey(ref msg,keys);
+        }
         if(edit<0 && (keys==Keys.F11||fullScreen&&keys==Keys.Escape)){ToggleScreen();return true;}
         if(warp && edit<0){
             var key=keys&Keys.KeyCode;
@@ -526,7 +533,7 @@ partial class Sunlight : Form {
     // In Time warp modifiers select time scales exclusively, even during playback.
     Keys wheelMode;
     void HandleWheel(int delta,Keys keys){
-        if(delta==0)return;
+        if(delta==0||editingTime)return;
         if(!warp){if((keys&Keys.Control)!=0)Zoom(delta);return;}
         bool fine=(keys&Keys.Control)!=0,fast=(keys&Keys.Shift)!=0;
         if(warpRate!=0){
@@ -546,8 +553,8 @@ partial class Sunlight : Form {
         MoveWarp(TimeSpan.FromSeconds(delta/120.0*(fine?(fast?10:60):fast?86400:3600)));
     }
     void SetOffset(TimeSpan offset){
-        if(offset>WarpLimit||offset<-WarpLimit){
-            offset=offset>TimeSpan.Zero?WarpLimit:-WarpLimit;
+        if(offset>LastUtc-warpAnchor||offset<FirstUtc-warpAnchor){
+            offset=(offset>TimeSpan.Zero?LastUtc:FirstUtc)-warpAnchor;
             StopPlay();
         }
         warpOffset=offset;
@@ -619,8 +626,6 @@ partial class Sunlight : Form {
     string WarpBanner(){
         if(shadow!=null)
             return shadow.Event.Kind.ToUpperInvariant()+" ECLIPSE   ·   "+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
-        if(warpRate==0 && warpOffset==TimeSpan.Zero)
-            return "Wheel: hours   ·   Ctrl: minutes   ·   Shift: days   ·   Both: 10 s";
         return now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+"   ·   "+WarpRateText(warpRate);
     }
     // A dark violet banner and violet clocks show that the map is not live.
@@ -646,16 +651,7 @@ partial class Sunlight : Form {
             g.DrawString("Now",font,warp?ink:dark,nowButton,align);
             if(!warp)return;
 
-            string text=WarpBanner();
-            float width=Math.Min(504,g.MeasureString(text,font).Width+16);
-            using(var status=Rounded(width,22,11)){
-                state=g.Save();
-                g.TranslateTransform(nowButton.Right+6,warpButton.Top);
-                g.FillPath(dark,status);
-                g.DrawPath(edge,status);
-                g.DrawString(text,font,ink,new RectangleF(0,0,width,22),align);
-                g.Restore(state);
-            }
+            DrawTimeBanner(g,font,align,dark,ink,edge);
         }
     }
     bool? ModeAt(Point p){
@@ -722,6 +718,12 @@ partial class Sunlight : Form {
     }
     protected override void OnMouseDown(MouseEventArgs e){
         if(edit>=0)Commit(edit);
+        if(e.Button==MouseButtons.Left && OverBanner(e.Location)){
+            if(!editingTime)BeginTimeEdit();
+            else EndTimeEdit((e.X-offsetX)/scale<CancelX);
+            return;
+        }
+        if(editingTime)EndTimeEdit(false);
         if(e.Button==MouseButtons.Right){
             var menu=new ContextMenuStrip();
             menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
@@ -875,7 +877,7 @@ partial class Sunlight : Form {
         }
     }
     static void UpdateEvents(Place p,DateTime date){
-        if(p.eventDate==date)return;
+        if(p.moonrise!=null&&p.eventDate==date)return;
         p.sunrise=p.sunset=null;
         p.moonrise=new List<DateTime>();
         p.moonset=new List<DateTime>();
@@ -895,6 +897,8 @@ partial class Sunlight : Form {
         if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
         catch(TimeZoneNotFoundException){return p.Label+" · Time zone unavailable";}
         var date=TimeZoneInfo.ConvertTimeFromUtc(utc,p.tz).Date;
+        if(date==DateTime.MinValue.Date||date==DateTime.MaxValue.Date)
+            return p.Label+" · Horizon times unavailable at calendar limit";
         UpdateEvents(p,date);
         var culture=CultureInfo.InvariantCulture;
         string fmt=format24?"HH:mm":"h:mm tt";
@@ -953,12 +957,13 @@ partial class Sunlight : Form {
             Location=new Point(dragOrigin.X+dx,dragOrigin.Y+dy);
             return;
         }
-        bool onSwitch=ModeAt(e.Location).HasValue;
+        bool onSwitch=ModeAt(e.Location).HasValue||OverBanner(e.Location);
         Cursor=onSwitch?Cursors.Hand:Cursors.Default;
-        if(onSwitch){tips.SetToolTip(this,"");return;}
+        if(onSwitch){tips.SetToolTip(this,OverBanner(e.Location)&&!editingTime?"Click to edit UTC date and time":"");return;}
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
+        if(OverBanner(location)||ModeAt(location).HasValue)return;
         string tip=MapTip((location.X-offsetX)/scale,(location.Y-offsetY)/scale);
         if(tips.GetToolTip(this)!=tip)tips.SetToolTip(this,tip);
     }
@@ -1077,7 +1082,8 @@ partial class Sunlight : Form {
     static PointF[] SampleTrack(DateTime utc,bool lunar,int direction){
         var pts=new PointF[145];
         for(int i=0;i<pts.Length;i++){
-            DateTime time=utc.AddMinutes(direction*5*i);
+            long ticks=utc.Ticks+direction*5*i*TimeSpan.TicksPerMinute;
+            DateTime time=new DateTime(Math.Max(0,Math.Min(DateTime.MaxValue.Ticks,ticks)),DateTimeKind.Utc);
             double lat,lon;
             if(lunar){var m=Lunar(time);lat=m.lat;lon=m.lon;}
             else Solar(time,out lat,out lon);
@@ -1289,7 +1295,7 @@ partial class Sunlight : Form {
         var center=new Point((int)((nowButton.X+nowButton.Width/2)*scale),(int)((nowButton.Y+nowButton.Height/2)*scale));
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,center.X,center.Y,0));
         if(warpOffset!=TimeSpan.Zero||warp||!showSunPath||!showMoonPath)throw new Exception("Now button returns live");
-        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(48),S(19),0));
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(307),S(19),0));
         if(!warp)throw new Exception("Time Warp button");
         HandleWheel(240,Keys.None);
         ProcessCmdKey(ref msg,Keys.Home);
@@ -1463,6 +1469,7 @@ partial class Sunlight : Form {
             using(var g=Graphics.FromImage(output)){using(var clip=Rounded(Width,Height,S(15)))g.SetClip(clip,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
             output.Save("preview.png",ImageFormat.Png);
         }}
+        CheckTimeEditor();
         var june=new DateTime(2026,6,21,1,0,0,DateTimeKind.Utc);
         var london=chosen[1];
         Console.WriteLine(PinTip(london,june));

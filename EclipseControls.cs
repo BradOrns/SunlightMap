@@ -41,10 +41,6 @@ partial class Sunlight {
         RefreshTime(true);
         if(play)Play(true);
     }
-    Eclipse[] Available(){
-        DateTime t=DateTime.UtcNow;
-        return Catalog.Where(e=>(e.Origin-t).Duration()<=WarpLimit-TimeSpan.FromHours(3)).ToArray();
-    }
     void ChooseEclipse(Eclipse[] events){
         bool resume=playClock.IsRunning;
         if(resume)Play(false);
@@ -82,7 +78,7 @@ partial class Sunlight {
             hideSymbols=!hideSymbols;Invalidate();Save();
         }){Checked=hideSymbols});
         items.Add(new ToolStripSeparator());
-        var events=Available();
+        var events=Catalog;
         var previous=events.LastOrDefault(v=>v.Origin.AddHours(3)<now);
         var next=events.FirstOrDefault(v=>v.Origin.AddHours(-3)>now);
         var current=shadow==null?null:shadow.Event;

@@ -55,7 +55,11 @@ The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those l
 
 Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
 
-Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Press **Space** to play or pause. The banner shows simulated UTC and the playback rate. The city clocks show local times in violet.
+Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Press **Space** to play or pause. The centered banner over Antarctica shows simulated UTC and the playback rate. The city clocks show local times in violet.
+
+Click the **date and time** at the bottom of the map to pause and edit it. Type a UTC timestamp such as `2027-02-06 15:48:02`, then press **Enter** or click **Apply**. The map stays paused at that instant. Press **Esc** or click **Cancel** to discard the edit and resume any previous playback. You can omit seconds, or enter just a date for midnight UTC.
+
+Calendar entry supports years 0001–9999. Solar and lunar positions far from the present are illustrative. Historical and future city offsets depend on Windows time zone rules. Eclipse shading is available only for 1901–2200.
 
 | Modifier | Paused, per step | Playing, simulated time per second |
 | --- | --- | --- |
@@ -70,7 +74,7 @@ During playback, scroll through the slowest rate to reverse. When switching to a
 
 ### Solar eclipses
 
-Right-click **Solar eclipses → Select eclipse…**. Choose **2024 Apr 08** for totality or **2027 Feb 06** for annularity. Double-click a row to pause at greatest eclipse, or choose **Replay** to run the six-hour calculation window at five minutes per second. **Previous eclipse** and **Next eclipse** jump to peak. Replay stops at the end of the window. The selector uses the existing ±100-year Time warp range.
+Right-click **Solar eclipses → Select eclipse…**. Choose **2024 Apr 08** for totality or **2027 Feb 06** for annularity. Double-click a row to pause at greatest eclipse, or choose **Replay** to run the six-hour calculation window at five minutes per second. **Previous eclipse** and **Next eclipse** jump to peak. Replay stops at the end of the window. The selector includes all 687 solar eclipses in the embedded catalog (1901–2200).
 
 - Eclipse shadows always shade the daylight map by the fraction of the Sun covered. Hover over the shadow or a city pin for estimated local obscuration. Darkness is enhanced for teaching and does not predict sky brightness.
 - The small gray circle locates the shadow axis. Its size is symbolic. **Show central path** draws a thin dashed gray line along that axis. Partial eclipses have no central path. An annular core has a black rim, and a total core is dark. A hybrid event changes between these phases.

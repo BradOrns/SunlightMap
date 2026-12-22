@@ -22,6 +22,8 @@ marks the shadow center. Enable Show central path for the track.
 Hover over the shaded area for local solar obscuration.
 
 Click Time Warp at the top to explore time. Click Now to return to live time.
+Click the UTC banner over Antarctica to type a date and time, e.g.
+2027-02-06 15:48:02. Enter applies it. Esc cancels.
 Time warp disables resizing. Space plays or pauses. Scroll or use arrows.
                Paused step       Playing (simulated time per second)
 No modifier    1 hour            1, 3, 6, 12 or 24 hours
