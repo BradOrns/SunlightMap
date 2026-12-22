@@ -6,6 +6,8 @@ SunlightMap is a lightweight (768 KB), resizable Windows 11 desktop widget packa
 
 ![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
+![Time warp in action: one day plays hour by hour, then the map steps day by day for 30 days until the Moon passes over the Sun in the February 6, 2027 solar eclipse](time-warp-demo.webp)
+
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
 ## Why Choose SunlightMap?
