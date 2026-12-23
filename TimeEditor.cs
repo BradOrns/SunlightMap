@@ -134,7 +134,7 @@ partial class Sunlight {
         var y=S(BannerTop+11);
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,playX,y,0));
         if(editingTime||!playClock.IsRunning)throw new Exception("Banner Play");
-        HandleWheel(-120,Keys.Control);
+        HandleWheel(-120*5,Keys.None);
         var rate=warpRate;
         using(var frame=new Bitmap(Width,Height)){
             DrawToBitmap(frame,ClientRectangle);
