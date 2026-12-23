@@ -2,11 +2,11 @@
 
 SunlightMap is a lightweight (under 1 MB), resizable Windows 11 desktop widget packaged as a single, offline, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
 
-**Version 2.0.0 adds solar eclipse replay and full screen.** [Download SunlightMap v2.0.0 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.0/SunlightMap_v2.0.0.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.0)
+**Version 2.0.1 adds hover cards for city pins, the Sun, and the Moon.** [Download SunlightMap v2.0.1 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.1/SunlightMap_v2.0.1.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.1)
 
 ![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
-![Time warp in action: one day plays hour by hour, then the map steps day by day for 30 days until the Moon passes over the Sun in the February 6, 2027 solar eclipse](time-warp-demo.webp)
+![SunlightMap 2.0 shows three city clocks, sunrise and sunset times, a day of moving sunlight, a month of lunar phases, and the February 6, 2027 annular eclipse as seen from Mar del Plata, Argentina.](time-warp-demo.webp)
 
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
@@ -20,7 +20,7 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 
 ## Get started
 
-1. Extract `SunlightMap_v2.0.0.zip` to a folder that you will keep.
+1. Extract `SunlightMap_v2.0.1.zip` to a folder that you will keep.
 2. Double-click `SunlightMap.exe`.
 3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
 4. Click a city name below the map.
@@ -41,7 +41,7 @@ Each clock’s colored dot matches its map pin. The clock shows local time, date
 | Sun | Latitude and longitude of the point where the Sun is directly overhead |
 | Moon | Phase, percentage illuminated, and coordinates of the point where the Moon is overhead |
 
-Moonset can occur before moonrise on the same date. **None today** means that event does not occur on the displayed date. During midnight sun or polar night, the tooltip still lists the Moon’s times.
+Moonset can occur before moonrise on the same date. **None today** means that event does not occur on the displayed date. During midnight sun or polar night, the city card still lists the Moon’s times.
 
 **Sun and Moon paths** are on by default. The pale gold dashed line follows the point where the Sun is directly overhead. The silver dashed line does the same for the Moon. Each track covers the previous and next 12 hours. Arrowheads mark one-hour intervals and point in the direction of travel. They become smaller and fainter as you shrink the widget.
 
@@ -115,7 +115,7 @@ To run the self-tests, run:
 SunlightMap.exe --test
 ```
 
-The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, tooltips, resizing, and startup shortcut handling. They also verify eclipse positions, navigation and double-click restore. They write `preview*.png` and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
+The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, hover cards, resizing, and startup shortcut handling. They also verify eclipse positions, navigation and double-click restore. They write `preview*.png` and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
 
 ## Data credits
 
