@@ -4,7 +4,7 @@
 
 See what time it is in up to three cities, where the Sun and Moon are overhead, and which parts of the world are in daylight. Switch on **Time Warp** to watch a day pass in seconds or follow the Moon’s shadow across Earth.
 
-[**Download SunlightMap v2.0.1 for Windows 11**](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.1/SunlightMap_v2.0.1.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.1) · [Why I created SunlightMap](#why-i-created-sunlightmap)
+[**Download SunlightMap v2.0.2 for Windows 11**](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.2/SunlightMap_v2.0.2.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.2) · [Why I created SunlightMap](#why-i-created-sunlightmap)
 
 Free and open source. One portable executable under 1 MB. Runs offline without an installer or account.
 
@@ -35,7 +35,7 @@ The map updates every minute using your PC’s clock. Each city shows its local 
 
 ## Explore the map
 
-Version 2.0.1 adds hover cards for the city pins, Sun, and Moon.
+Hover over a city pin, the Sun, or the Moon to open its information card.
 
 | Hover over | What you’ll see |
 | --- | --- |
