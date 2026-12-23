@@ -4,9 +4,9 @@ SunlightMap is a lightweight (under 1 MB), resizable Windows 11 desktop widget p
 
 **Version 2.0.1 adds hover cards for city pins, the Sun, and the Moon.** [Download SunlightMap v2.0.1 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.1/SunlightMap_v2.0.1.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.1)
 
-![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
+![SunlightMap 2.0 shows three city clocks, sunrise and sunset times, a day of moving sunlight, a month of lunar phases, and the February 6, 2027 annular eclipse as seen from Mar del Plata, Argentina.](sunlightmap-2-demo.webp)
 
-![SunlightMap 2.0 shows three city clocks, sunrise and sunset times, a day of moving sunlight, a month of lunar phases, and the February 6, 2027 annular eclipse as seen from Mar del Plata, Argentina.](time-warp-demo.webp)
+![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
 The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
