@@ -11,8 +11,8 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 partial class Sunlight : Form {
     // The date line is smaller than the clock so the year and UTC offset fit at 450 px.
     const float DateFontSize=12.5f;
