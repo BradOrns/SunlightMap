@@ -126,3 +126,13 @@ Map outlines and Great Lakes data come from [Natural Earth](https://www.naturale
 ## License
 
 SunlightMap is released under the [MIT License](LICENSE). Third-party data keeps its own terms; see [Notices.txt](Notices.txt).
+
+## Why I Created SunlightMap
+
+I grew tired of repeatedly opening a web browser to find out what time it was in Tbilisi, Georgia, where a friend of mine lives.
+
+I also fondly remembered a little black-and-white sunlight map widget I used on my Commodore Amiga back in the 1990s. I wanted something similar for my Windows desktop, with a few modern improvements.
+
+My own curiosity about the paths traveled by the Sun and Moon led me to develop Time Warp, which eventually grew into an interactive astronomical visualization tool capable of replaying three centuries of solar eclipses.
+
+I built SunlightMap first and foremost for myself. I’m sharing it freely in the hope that others will find it as useful, fascinating, and educational as I do. If you’d like it to do something different, you’re welcome to customize your own copy or submit a pull request.
