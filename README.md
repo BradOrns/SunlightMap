@@ -171,5 +171,5 @@ In the early 1990s, Amiga enthusiasts had Aminet, an Internet archive where prog
 
 I rather like the symmetry of that.
 
-— Brad Orns
-Leander, Texas
+` — Brad Orns
+` Leander, Texas
