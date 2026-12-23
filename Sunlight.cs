@@ -11,8 +11,8 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 partial class Sunlight : Form {
     // The date line is smaller than the clock so the year and UTC offset fit at 450 px.
     const float DateFontSize=12.5f;
@@ -442,7 +442,7 @@ partial class Sunlight : Form {
             sunTrack=new[]{SampleTrack(t,false,-1),SampleTrack(t,false,1)};
             moonTrack=new[]{SampleTrack(t,true,-1),SampleTrack(t,true,1)};
             Invalidate();
-            if(tips.GetToolTip(this).Length>0)UpdateMapTip(PointToClient(MousePosition));
+            if(cardText.Length>0||tips.GetToolTip(this).Length>0)UpdateMapTip(PointToClient(MousePosition));
         }
     }
     int S(int x){return (int)Math.Round(x*scale);}
@@ -461,6 +461,7 @@ partial class Sunlight : Form {
         return Math.Min(Math.Max(450,width),maximum);
     }
     void LayoutWidget(int width,Point origin,Rectangle r){
+        ClearCard();
         width=ClampWidth(width,r);
         scale=width/660f;
         int height=S(WidgetHeight);
@@ -719,6 +720,7 @@ partial class Sunlight : Form {
         return item;
     }
     protected override void OnMouseDown(MouseEventArgs e){
+        ClearCard();
         if(edit>=0)Commit(edit);
         if(e.Button==MouseButtons.Left && OverBanner(e.Location)){
             var playback=PlaybackAt(e.Location);
@@ -905,15 +907,19 @@ partial class Sunlight : Form {
         if(p.lat>North)heading+=Environment.NewLine+"North of map area";
         if(p.lat<South)heading+=Environment.NewLine+"South of map area";
         string nl=Environment.NewLine;
+        // A tab separates each card label from its value. Plain lines span both columns.
         string solar=!p.sunrise.HasValue && !p.sunset.HasValue
             ?(AboveHorizon(p,utc)?"Midnight sun":"Polar night")
-            :"Sunrise      "+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+nl+
-             "Sunset       "+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
+            :"Sunrise\t"+(p.sunrise.HasValue?p.sunrise.Value.ToString(fmt,culture):"None today")+nl+
+             "Sunset\t"+(p.sunset.HasValue?p.sunset.Value.ToString(fmt,culture):"None today");
         return heading+nl+solar+nl+
-            "Moonrise   "+MoonTimes(p.moonrise,fmt)+nl+
-            "Moonset    "+MoonTimes(p.moonset,fmt);
+            "Moonrise\t"+MoonTimes(p.moonrise,fmt)+nl+
+            "Moonset\t"+MoonTimes(p.moonset,fmt);
     }
-    string MapTip(float x,float y){
+    string cardText="";
+    PointF cardAnchor;
+    string MapTip(float x,float y,out PointF anchor){
+        anchor=PointF.Empty;
         if(y<0||y>=MapHeight||x<0||x>=660)return "";
         Place nearest=null;
         double best=100;
@@ -923,13 +929,11 @@ partial class Sunlight : Form {
             if(distance<=best){nearest=p;best=distance;}
         }
         if(nearest!=null){
+            anchor=new PointF(nearest.X,nearest.Y);
             var eclipse=ShadowTip(nearest.lat,nearest.lon);
             return PinTip(nearest,now)+(eclipse==""?"":Environment.NewLine+eclipse);
         }
-        if(shadow!=null){
-            string info=ShadowTip(LatitudeRadians(y/MapHeight)/Rad,x*360/660-180);
-            if(info!=""||hideSymbols)return info;
-        }
+        if(hideSymbols&&shadow!=null)return "";
         double dx=Math.Abs(x-moon.X),dy=y-moon.Y;
         dx=Math.Min(dx,660-dx);
         double moonDistance=dx*dx+dy*dy;
@@ -937,15 +941,19 @@ partial class Sunlight : Form {
         dx=Math.Min(dx,660-dx);
         double sunDistance=dx*dx+dy*dy;
         // Where the two overlap, the nearer centre wins.
-        if(moonDistance<=196&&(sunDistance>256||moonDistance<sunDistance))
+        // Attach to the visible copy of the symbol at the international date line.
+        if(moonDistance<=196&&(sunDistance>256||moonDistance<sunDistance)){
+            anchor=new PointF(moon.X+660*(float)Math.Round((x-moon.X)/660),moon.Y);
             return String.Format("{0} · {1:0}% illuminated",moon.Phase,100*moon.lit)
                 +Environment.NewLine+Coordinates(moon.lat,moon.lon);
+        }
         if(sunDistance>256)return "";
+        anchor=new PointF(SunX+660*(float)Math.Round((x-SunX)/660),SunY);
         return "Sun directly overhead"+Environment.NewLine+Coordinates(sunLat,sunLon);
     }
     static string Coordinates(double lat,double lon){
         return String.Format(CultureInfo.InvariantCulture,
-            "Lat. {0:F2}° {1}   Long. {2:F2}° {3}",
+            "Latitude\t{0:F2}° {1}\nLongitude\t{2:F2}° {3}",
             Math.Abs(lat),lat<0?"S":"N",Math.Abs(lon),lon<0?"W":"E");
     }
     protected override void OnMouseMove(MouseEventArgs e){
@@ -959,6 +967,7 @@ partial class Sunlight : Form {
         bool onSwitch=ModeAt(e.Location).HasValue||OverBanner(e.Location);
         Cursor=onSwitch?Cursors.Hand:Cursors.Default;
         if(onSwitch){
+            ClearCard();
             var playback=PlaybackAt(e.Location);
             tips.SetToolTip(this,playback.HasValue?(playback.Value?"Play (Space)":"Pause (Space)"):
                 OverBanner(e.Location)&&!editingTime?"Click to edit UTC date and time":"");
@@ -967,11 +976,93 @@ partial class Sunlight : Form {
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
-        if(OverBanner(location)||ModeAt(location).HasValue)return;
-        string tip=MapTip((location.X-offsetX)/scale,(location.Y-offsetY)/scale);
+        if(OverBanner(location)||ModeAt(location).HasValue){ClearCard();return;}
+        float x=(location.X-offsetX)/scale,y=(location.Y-offsetY)/scale;
+        PointF anchor;
+        string text=MapTip(x,y,out anchor);
+        if(text!=cardText||anchor!=cardAnchor){
+            cardText=text;
+            cardAnchor=anchor;
+            Invalidate();
+        }
+        // The shadow covers a broad area, so keep its cursor-based readout.
+        string tip=text==""&&shadow!=null&&x>=0&&x<660&&y>=0&&y<MapHeight
+            ?ShadowTip(LatitudeRadians(y/MapHeight)/Rad,x*360/660-180):"";
         if(tips.GetToolTip(this)!=tip)tips.SetToolTip(this,tip);
     }
+    void ClearCard(){
+        if(cardText=="")return;
+        cardText="";
+        Invalidate();
+    }
+    RectangleF DrawCard(Graphics g){
+        if(cardText=="")return RectangleF.Empty;
+        RectangleF panelBounds;
+        var lines=cardText.Replace("\r","").Split('\n');
+        var state=g.Save();
+        // Use the demo's 1320 px design units, with a legible minimum font size.
+        float unit=Math.Max(.56f,scale/2)/scale;
+        g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.ScaleTransform(unit,unit);
+        float x=cardAnchor.X/unit,y=cardAnchor.Y/unit;
+        var gold=C(0xffce73);
+        using(var title=Face(23,true))
+        using(var label=Face(22))
+        using(var value=Face(22,true))
+        using(var fmt=StringFormat.GenericTypographic)
+        using(var edge=new Pen(gold,2))
+        using(var bg=new SolidBrush(C(0x101d30)))
+        using(var heading=new SolidBrush(gold))
+        using(var muted=new SolidBrush(C(0xc0d2e5)))
+        using(var bright=new SolidBrush(C(0xf4f7fc))){
+            // Let fractional line heights round up without clipping the final line.
+            fmt.FormatFlags|=StringFormatFlags.NoClip;
+            float width=303,split=161;
+            var rows=lines.Skip(1).Select(line=>line.Split('\t')).ToArray();
+            foreach(var row in rows)
+                if(row.Length==2)split=Math.Max(split,40+g.MeasureString(row[0],label,1000,fmt).Width);
+            foreach(var row in rows)
+                width=Math.Max(width,(row.Length==2?split:17)+18+g.MeasureString(row.Last(),value,1000,fmt).Width);
+            float room=Math.Max(x,660/unit-x)-55;
+            width=Math.Min(room,Math.Max(width,35+g.MeasureString(lines[0],title,1000,fmt).Width));
+            float top=22+Math.Max(32,g.MeasureString(lines[0],title,(int)(width-34),fmt).Height);
+            // A central pin in a narrow window can leave too little space for
+            // an eclipse summary or two moonrises on the same local date.
+            float height=top;
+            var cells=new RectangleF[rows.Length];
+            for(int i=0;i<rows.Length;i++){
+                float start=rows[i].Length==2?split:17;
+                int available=(int)(width-start-17);
+                float h=Math.Max(32,g.MeasureString(rows[i].Last(),value,available,fmt).Height);
+                cells[i]=new RectangleF(start,height,available,h+6);
+                height+=h;
+            }
+            height+=18;
+            bool right=x+42+width<=660/unit-12;
+            float left=right?x+42:x-42-width;
+            float bottom=(warp?BannerTop-4:MapHeight-6)/unit;
+            float above=Math.Max(34/unit,Math.Min(y-height*.645f,bottom-height));
+            float endX=right?left:left+width,endY=Math.Max(18,Math.Min(height-18,y-above-40))+above;
+            float dx=endX-x,dy=endY-y;
+            float gap=15/(float)Math.Sqrt(dx*dx+dy*dy);
+            g.DrawLine(edge,x+dx*gap,y+dy*gap,endX,endY);
+            panelBounds=new RectangleF(left*unit,above*unit,width*unit,height*unit);
+            g.TranslateTransform(left,above);
+            using(var panel=Rounded(width,height,16)){
+                g.FillPath(bg,panel);g.DrawPath(edge,panel);
+            }
+            g.DrawString(lines[0],title,heading,new RectangleF(17,10,width-34,top-10),fmt);
+            for(int i=0;i<rows.Length;i++){
+                var row=rows[i];
+                if(row.Length==2)g.DrawString(row[0],label,muted,17,cells[i].Y,fmt);
+                g.DrawString(row.Last(),value,bright,cells[i],fmt);
+            }
+        }
+        g.Restore(state);
+        return panelBounds;
+    }
     protected override void OnMouseLeave(EventArgs e){
+        ClearCard();
         tips.SetToolTip(this,"");
         base.OnMouseLeave(e);
     }
@@ -1165,6 +1256,7 @@ partial class Sunlight : Form {
         }
         DrawLocator(g);
         DrawTimeSwitch(g);
+        DrawCard(g);
         g.Restore(state);
         using(var pen=new Pen(C(0x2a3b52),.7f)){
             g.DrawLine(pen,220,MapHeight+10,220,MapHeight+60);g.DrawLine(pen,440,MapHeight+10,440,MapHeight+60);
@@ -1188,6 +1280,18 @@ partial class Sunlight : Form {
             if(!test){Application.Run(app);return;}
             try{app.Check();}catch(Exception ex){File.WriteAllText("test-error.txt",ex.ToString());Environment.ExitCode=1;}
         }
+    }
+    string CheckCard(){
+        if(cardText==""||tips.GetToolTip(this)!="")throw new Exception("Expected only a map card");
+        using(var image=new Bitmap(Width,Height))
+        using(var g=Graphics.FromImage(image)){
+            g.ScaleTransform(scale,scale);
+            var bounds=DrawCard(g);
+            if(bounds.Width<150||bounds.Height<55||bounds.Left<2||bounds.Right>658||
+               bounds.Top<30||bounds.Bottom>(warp?BannerTop:MapHeight))
+                throw new Exception("Map card bounds "+bounds);
+        }
+        return cardText;
     }
     void CheckCorners(){
         if(ClientSize!=Size||Height!=S(WidgetHeight))throw new Exception("Frame dimensions "+Size+" / "+ClientSize);
@@ -1495,7 +1599,7 @@ partial class Sunlight : Form {
                 sunLat=sign*23.25;sunLon=sign*179.75;
                 foreach(int x in new[]{1,Width-2}){
                     OnMouseMove(new MouseEventArgs(MouseButtons.None,0,x,(int)(SunY*scale),0));
-                    var text=tips.GetToolTip(this);
+                    var text=CheckCard();
                     if(!text.Contains(sign<0?"23.25° S":"23.25° N")||
                        !text.Contains(sign<0?"179.75° W":"179.75° E"))throw new Exception("Sun hover");
                 }
@@ -1504,7 +1608,7 @@ partial class Sunlight : Form {
                 moon=new Moon{lat=sign*12.34,lon=sign*179.56,lit=.37,waxing=true};
                 foreach(int x in new[]{1,Width-2}){
                     OnMouseMove(new MouseEventArgs(MouseButtons.None,0,x,(int)(moon.Y*scale),0));
-                    var tip=tips.GetToolTip(this);
+                    var tip=CheckCard();
                     if(!tip.Contains("Waxing crescent · 37% illuminated")||
                        !tip.Contains(sign<0?"12.34° S":"12.34° N")||
                        !tip.Contains(sign<0?"179.56° W":"179.56° E"))throw new Exception("Moon hover");
@@ -1513,12 +1617,12 @@ partial class Sunlight : Form {
             sunLat=savedLat;sunLon=savedLon;moon=savedMoon;
             foreach(var p in chosen){
                 OnMouseMove(new MouseEventArgs(MouseButtons.None,0,(int)(p.X*scale),(int)(p.Y*scale),0));
-                string tip=tips.GetToolTip(this);
+                string tip=CheckCard();
                 if(!tip.StartsWith(p.Label)||!tip.Contains("Sunrise")||!tip.Contains("Sunset")||
                    !tip.Contains("Moonrise")||!tip.Contains("Moonset"))throw new Exception("Pin hover");
             }
             OnMouseLeave(EventArgs.Empty);
-            if(tips.GetToolTip(this)!="")throw new Exception("Tooltip cleanup");
+            if(cardText!="")throw new Exception("Tooltip cleanup");
         }
         format24=true;
         if(!PinTip(london,june).Contains("21:"))throw new Exception("24-hour sunset");
