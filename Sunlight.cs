@@ -1243,16 +1243,17 @@ partial class Sunlight : Form {
         DrawCenter(g);
         if(showSunPath)DrawTrack(g,false,sunTrack);
         if(showMoonPath)DrawTrack(g,true,moonTrack);
-        // The Moon passes over the Sun, as in a solar eclipse: draw the Sun first so the Moon covers it.
-        if(!hideSymbols||shadow==null){
-            for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
-            for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
-        }
+        // Stacking order, bottom to top: city dots, Sun, Moon.
         for(int j=0;j<chosen.Length;j++){
             var point=chosen[j];
             if(point==null)continue;
             float px=point.X,py=point.Y;
             Dot(g,BackColor,px,py,6);Dot(g,colors[j],px,py,4);Dot(g,BackColor,px,py,1.5f);
+        }
+        // The Moon passes over the Sun, as in a solar eclipse: draw the Sun first so the Moon covers it.
+        if(!hideSymbols||shadow==null){
+            for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
+            for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
         }
         DrawLocator(g);
         DrawTimeSwitch(g);
