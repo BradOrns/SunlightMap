@@ -135,7 +135,7 @@ SunlightMap is released under the [MIT License](LICENSE). See [Notices.txt](Noti
 
 *What time is it in Tbilisi?*
 
-A friend of mine lives in Tbilisi, Georgia. I got tired of opening a browser every time I wanted to know what time it was there. I wanted to be able to glance at my desktop. That got me thinking about a little black-and-white map I used to keep on my Commodore Amiga’s Workbench desktop back in the 1990s.
+An American expat friend of mine now lives in Tbilisi, Georgia. I got tired of opening a browser every time I wanted to know what time it was there. I wanted to be able to glance at my desktop. That got me thinking about a little black-and-white map I used to keep on my Commodore Amiga 3000’s Workbench desktop back in the 1990s. It was called *SunClock*, and I downloaded it in an engineering lab at the University of Florida, from an Aminet mirror at the University of Hawaii.
 
 I remember how quickly things changed in the computer labs at the University of Florida. One semester (Fall 1994), it seemed like everyone was using WordPerfect. The next (spring 1995 — Florida doesn’t have winter 😀), everyone was using Netscape. It was in an engineering lab at UF that I downloaded *SunClock* from an Aminet mirror at the University of Hawaii.
 
@@ -149,7 +149,7 @@ More than three decades later, I finally got to see it again, in all its 1-bit g
 
 Double-clicking that little map filled the screen. Double-clicking again brought it back to the desktop. SunlightMap does the same thing. Thank you, Mark, for making something so memorable that I still wanted it on my Windows desktop all these years later.
 
-Once I had the world clock I wanted, I was curious about the paths the Sun and Moon trace across the map. I wanted to see for myself how the Sun and Moon traveled across the map. And that’s why I added **Time Warp**. Eventually, I altered the program so that I can watch the Moon’s shadow cross Earth during any of 687 solar eclipses.
+Once I had the world clock I wanted, I was curious about the paths the Sun and Moon trace across the map, and I wanted to see them *move* across the map. And that’s why I added **Time Warp**. Eventually, I altered the program so that I can watch the Moon’s shadow cross Earth during any of 687 solar eclipses.
 
 ### My first public GitHub project
 
@@ -157,34 +157,19 @@ I recently looked up my University of Florida transcript. In the fall of 1994, I
 
 I got a D.
 
-In 1995, I worked part-time as a student in the University of Florida’s College of Engineering publications office, where we published a quarterly glossy magazine called The Florida Engineer.
-
-My boss originally wanted me to work on interactive information kiosks for the College of Engineering.
-
-Then Netscape changed everything.
-
-I became the original HTML programmer for the University of Florida’s website.
+That same semester, it seemed like everyone in the computer labs were using WordPerfect. By the next one (spring 1995 — Florida doesn’t have winter 😀), everyone was using Netscape, and I was working part-time in the College of Engineering’s publications office, which put out a glossy quarterly called *The Florida Engineer*. My boss had wanted me to work on information kiosks for the college. Then Netscape changed everything, and I became the original HTML programmer for the University of Florida’s website.
 
 In 2018, I had a debilitating stroke that affected my cognitive abilities and cost me my career in engineering.
 
-Fast-forward to 2026. With the assistance of AI, specifically, Gemini Neon, Claude Opus 5.5, and GPT 6.3 Astra, I developed and published my first open-source software project on GitHub.
+In 2026, AI gave me a way to build things again. With the help of Gemini Neon, Claude Opus 5.5, and GPT 6.3 Astra, I developed and published this, my first open-source project on GitHub. I simply couldn’t have done it without them!
 
-I simply couldn’t have done it without them!
+I don’t know the first thing about C#, the language SunlightMap is written in, but I don't have to. I think of AI as a translator: just as it can turn English into French, it can turn my plain-English instructions into C# or Python. What it can’t do is decide what this little map should be. I chose the features, tested the builds, and sent things back until they looked right to me.
 
-I don’t know the first thing about C#, the programming language in which SunlightMap is written, but I don't have to.
+I built SunlightMap first and foremost for myself, and now I can see what time it is in Tbilisi at a glance. I’m sharing it freely in the hope that you’ll enjoy it, too. If you’d like it to do something different, you’re welcome to customize your own copy (with or without the help of AI) or submit a pull request.
 
-I think of AI as a language translator. Just as it can translate English into French, it can translate my instructions, written in plain English, into C# or Python.
-
-I just know what I like.
-
-I built SunlightMap first and foremost for myself. And now I can see what time it is in Tbilisi at a glance.
-
-In the early 1990s, Amiga enthusiasts had Aminet, an Internet archive where programmers from around the world freely shared their creations. In many respects, Aminet was to the Amiga community what GitHub is to software developers today.
-
-More than three decades ago, I was downloading someone else's publicly shared software from Aminet. Today, I'm uploading my own to GitHub.
+In the early 1990s, Amiga enthusiasts had Aminet, an Internet archive where programmers from around the world freely shared their creations. In many respects, it was to us what GitHub is to software developers today. Back then, I was downloading someone else’s software from Aminet. Today, I’m uploading my own to GitHub.
 
 I rather like the symmetry of that.
 
-I’m sharing it freely in the hope that you’ll enjoy it, too. If you’d like it to do something different, you’re welcome to customize your own copy (with or without the help of AI) or submit a pull request.
-
 — Brad Orns
+Leander, Texas
