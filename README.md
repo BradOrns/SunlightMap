@@ -1,39 +1,41 @@
 # SunlightMap
 
-SunlightMap is a lightweight (under 1 MB), resizable Windows 11 desktop widget packaged as a single, offline, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
+**A world clock for your Windows 11 desktop that can replay three centuries of solar eclipses.**
 
-**Version 2.0.1 adds hover cards for city pins, the Sun, and the Moon.** [Download SunlightMap v2.0.1 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.1/SunlightMap_v2.0.1.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.1)
+See what time it is in up to three cities, where the Sun and Moon are overhead, and which parts of the world are in daylight. Switch on **Time Warp** to watch a day pass in seconds or follow the Moon’s shadow across Earth.
+
+[**Download SunlightMap v2.0.1 for Windows 11**](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.1/SunlightMap_v2.0.1.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.1) · [Why I created SunlightMap](#why-i-created-sunlightmap)
+
+Free and open source. One portable executable under 1 MB. Runs offline without an installer or account.
 
 ![SunlightMap 2.0 shows three city clocks, sunrise and sunset times, a day of moving sunlight, a month of lunar phases, and the February 6, 2027 annular eclipse as seen from Mar del Plata, Argentina.](sunlightmap-2-demo.webp)
 
-![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
-
-The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
-
-## Why Choose SunlightMap?
-
-- **One file.** A single `SunlightMap.exe`. No installer, account, runtime download, or internet connection.
-- **A widget, not a wallpaper.** It floats on the desktop. You can move it, resize it, and keep it on top of other windows.
-- **Sun and Moon.** It shows the points where the Sun and Moon are directly overhead, the Moon phase, and the percentage of the Moon that is lit.
-- **Sun and Moon times.** Hover over a city pin to see sunrise, sunset, moonrise, and moonset for that city’s local date.
-- **Offline city search.** Select from 7,284 cities and countries. Clocks include daylight saving time.
+*The demo follows the February 6, 2027 annular eclipse. The inset above the widget illustrates the view from Mar del Plata, Argentina.*
 
 ## Get started
 
-1. Extract `SunlightMap_v2.0.1.zip` to a folder that you will keep.
-2. Double-click `SunlightMap.exe`.
-3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
-4. Click a city name below the map.
-5. Type a city or country name.
-6. Click a result, or use the arrow keys and press **Enter**.
-7. Drag the map to move the widget. Double-click the map or press **F11** for full screen. Repeat to restore the previous size and position. The map stays centered without stretching.
-8. Outside Time warp and full screen, hold **Ctrl** and turn the mouse wheel to resize the widget. You can also use **Ctrl + Plus** and **Ctrl + Minus**. Press **Ctrl + 0** to reset the size for the current display.
-9. Right-click the map to turn on **Start with Windows**, **Always on top**, or **24-hour clocks**.
-10. Click **Time Warp** at the top of the map to move through time with the mouse wheel. See [Time warp](#time-warp).
+1. Extract the ZIP to a folder you want to keep and double-click `SunlightMap.exe`.
+2. Click a city name below the map. Type a city or country to search 7,284 locations offline. Click a result or use the arrow keys and press **Enter**. Clear the name and press **Enter** to remove a clock. Press **Esc** to cancel.
+3. Match the colored dot beside each clock to its pin on the map. Hover over the pin to see when the Sun and Moon rise and set there.
 
-Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
+![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
+
+The map updates every minute using your PC’s clock. Each city shows its local time, date, and UTC offset, including daylight saving time where applicable. SunlightMap remembers your cities, window size, and position.
+
+| To do this | Use |
+| --- | --- |
+| Move the widget | Drag the map |
+| Toggle full screen and restore the previous window | Double-click the map or press **F11** |
+| Resize in **Now** mode outside full screen | **Ctrl + scroll**, **Ctrl + Plus**, or **Ctrl + Minus** |
+| Reset the size for this display | **Ctrl + 0** |
+| Choose 24-hour clocks, always on top, or startup options | Right-click the map |
+| Explore another date | Click [Time Warp](#time-warp) at the top of the map |
+
+**Try the eclipse in the demo.** Choose **Mar del Plata, Argentina** as one of your cities. Right-click the map, choose **Solar eclipses → Select eclipse…**, select **2027 Feb 06**, and click **Replay**. Hover over the city pin as the shadow crosses Argentina to see how much of the Sun the Moon covers there.
 
 ## Explore the map
+
+Version 2.0.1 adds hover cards for the city pins, Sun, and Moon.
 
 | Hover over | What you’ll see |
 | --- | --- |
@@ -45,15 +47,15 @@ Moonset can occur before moonrise on the same date. **None today** means that ev
 
 **Sun and Moon paths** are on by default. The pale gold dashed line follows the point where the Sun is directly overhead. The silver dashed line does the same for the Moon. Each track covers the previous and next 12 hours. Arrowheads mark one-hour intervals and point in the direction of travel. They become smaller and fainter as you shrink the widget.
 
-Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently--which is useful for educational purposes and demonstrating that the Moon's orbit is not in line with the Sun's path across the globe. The widget remembers both choices.
+Right-click the map to toggle **Show Sun’s path** or **Show Moon’s path** independently. Switch between them to compare the two tracks. The widget remembers both choices.
 
 The gold curve marks the boundary between day and night. The grid lines are 15° apart. The three coral lines are the Tropic of Cancer, the Equator, and the Tropic of Capricorn. The Sun is always overhead somewhere between the two tropics. Each step east or west represents one hour of solar time. For clock time, use the city clocks.
 
 The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those limits appear at the map edge. If your town is missing from the 7,284 locations, choose a nearby city in the same time zone. Rise and set estimates assume a level horizon and can vary with terrain and atmospheric conditions.
 
-## Time warp
+## Time Warp
 
-Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
+The "Time Warp" feature lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over hours, days, months, and years.
 
 Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Click **Play** or **Pause** in the centered banner over Antarctica, or press **Space** to switch between them. The highlighted side shows the current state. Pausing preserves the displayed speed and direction. The city clocks show local times in violet.
 
@@ -68,9 +70,9 @@ Calendar entry supports years 0001–9999. Solar and lunar positions far from th
 | Shift | 1 day | 6, 12 or 24 hours |
 | Ctrl + Shift | 10 seconds | 10 seconds in the scroll direction |
 
-During playback, scroll through the slowest rate to reverse. When switching to a range that excludes the current rate, the first notch selects the slowest speed in the scroll direction. The rate stays selected after releasing the keys. Resizing is disabled in Time warp.
+During playback, scroll through the slowest rate to reverse. When switching to a range that excludes the current rate, the first notch selects the slowest speed in the scroll direction. The rate stays selected after releasing the keys. Resizing is disabled in Time Warp.
 
-**Now** exits Time warp and restores resizing. **Home** returns to the current time while keeping Time warp active. **Esc** exits full screen first, then Time warp. The original Sun and Moon path settings return when you leave Time warp. The app always opens at current time in the saved windowed position.
+**Now** exits Time Warp and restores resizing. **Home** returns to the current time while keeping Time Warp active. **Esc** exits full screen first, then Time Warp. The original Sun and Moon path settings return when you leave Time Warp. The app always opens at current time in the saved windowed position.
 
 ### Solar eclipses
 
@@ -83,15 +85,17 @@ Right-click **Solar eclipses → Select eclipse…**. Choose **2024 Apr 08** for
 
 ### Things to try
 
-- **Watch a day go by.** Press **Space**. The Sun moves west across one grid line (15°) each second, and night follows it around the world.
-- **Follow the Moon for a month.** Turn the wheel until the Sun is over one of your city pins, so it is about noon there. Then hold **Shift** and turn the wheel slowly. Each day, at the same time, the Moon is about 12° farther east. It also moves north and south of the equator, so it draws a wave across the map in about four weeks. Hover over the Moon to see its phase change from New Moon to Full Moon and back.
-- **Follow the Sun for a year.** Hold **Shift** and turn the wheel through 365 days. The Sun moves north to the Tropic of Cancer (the upper coral line) in June and south to the Tropic of Capricorn (the lower coral line) in December. It also drifts a few degrees east and west. Together, these two movements make a figure-eight shape called the *analemma*.
+- **Watch a day go by.** Enter **Time Warp** and press **Space**. At the default speed, each second represents one hour.
+- **Follow the Moon for a month.** Pause and turn the wheel until the Sun is near the longitude of a city pin, around local solar noon. Then hold **Shift** and turn the wheel slowly. Each day, at the same time, the Moon is about 12° farther east. It also moves north and south of the equator, so it draws a wave across the map in about four weeks. Hover over the Moon to see its phase change from New Moon to Full Moon and back.
+- **Follow the Sun for a year.** While paused, hold **Shift** and turn the wheel through 365 days. The Sun moves north to the Tropic of Cancer (the upper coral line) in June and south to the Tropic of Capricorn (the lower coral line) in December. It also drifts a few degrees east and west. Together, these two movements make a figure-eight shape called the *analemma*.
 - **See the seasons in the shadow.** Go to about March 20 or September 22 (the equinoxes). The edge of night runs almost straight from north to south, and every place gets about 12 hours of daylight. Go to about June 21 or December 21 (the solstices). The edge of night curves far over one pole, which gets 24 hours of daylight, while the other pole gets none.
 - **Find an eclipse.** Replay February 6, 2027. Compare the Moon icon over Brazil with the moving shadow farther south.
 - **Plan a day.** Move to a date and hover over a city pin to see its sunrise, sunset, moonrise, and moonset times for that date, such as a birthday or a trip.
 - **Ask a question first.** In a class, ask the students to guess where the Sun or Moon will be in 6 hours, a week, or a month. Then use the wheel to show the answer.
 
 ## Window and startup options
+
+The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and Moon use simple, high-contrast shapes. From 800 through 1,200 pixels, shading and lunar seas appear. Above 1,200 pixels, the Moon also shows craters and faint rays around Tycho.
 
 The right-click menu also has **Increase size**, **Decrease size**, **Reset size**, **Minimize**, and **Exit**.
 
@@ -103,19 +107,19 @@ SunlightMap saves city and display choices immediately and saves window position
 
 SunlightMap uses C# and Windows Forms. The build script uses the 64-bit .NET Framework compiler included with Windows 11, so you do not need Visual Studio or the .NET SDK. It embeds the display scaling manifest, map, city data, and notices in a single executable.
 
-From the source directory, run this command in Command Prompt:
+Open Command Prompt in the source directory and run the build script.
 
 ```bat
 build.cmd
 ```
 
-To run the self-tests, run:
+Then run the self-tests.
 
 ```bat
 SunlightMap.exe --test
 ```
 
-The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, hover cards, resizing, and startup shortcut handling. They also verify eclipse positions, navigation and double-click restore. They write `preview*.png` and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
+The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time Warp controls, time zones, city selection, hover cards, resizing, and startup shortcut handling. They also verify eclipse positions, navigation and double-click restore. They write `preview*.png` and `timing.txt` (Time Warp frame times) to the working directory and use a temporary folder for the shortcut test.
 
 ## Data credits
 
@@ -125,13 +129,17 @@ Map outlines and Great Lakes data come from [Natural Earth](https://www.naturale
 
 ## License
 
-SunlightMap is released under the [MIT License](LICENSE). Third-party data keeps its own terms; see [Notices.txt](Notices.txt).
+SunlightMap is released under the [MIT License](LICENSE). See [Notices.txt](Notices.txt) for the terms that apply to third-party data.
 
 ## Why I Created SunlightMap
 
-I grew tired of repeatedly opening a web browser to find out what time it was in Tbilisi, Georgia, where a friend of mine lives.
+*What time is it in Tbilisi?*
 
-I also remembered a little black-and-white map that sat on my Commodore Amiga’s Workbench desktop back in the 1990s. More than three decades later, I finally got to see it again.
+A friend of mine lives in Tbilisi, Georgia. I got tired of opening a browser every time I wanted to know what time it was there. I wanted to be able to glance at my desktop. That got me thinking about a little black-and-white map I used to keep on my Commodore Amiga’s Workbench desktop back in the 1990s.
+
+I remember how quickly things changed in the computer labs at the University of Florida. One semester (Fall 1994), it seemed like everyone was using WordPerfect. The next (spring 1995 — Florida doesn’t have winter 😀), everyone was using Netscape. It was in an engineering lab at UF that I downloaded *SunClock* from an Aminet mirror at the University of Hawaii.
+
+More than three decades later, I finally got to see it again, in all its 1-bit glory:
 
 ![Amiga SunClock’s black-and-white Workbench map showing daylight over the Americas and night across much of Asia](amiga-sunclock.png)
 
@@ -139,8 +147,44 @@ I also remembered a little black-and-white map that sat on my Commodore Amiga’
 
 **Mark Waggoner** brought [SunClock](https://ftp.fau.de/aminet/util/time/sunclock.readme) to the Amiga in December 1991, building on earlier versions by John Mackin and John Walker. In 1992, Fred Fish included it on disk #704 of his Amiga software library, complete with [source code](https://ftp.fau.de/aminet/util/time/sunclock.lha).
 
-Double-clicking that little map filled the screen. Double-clicking again brought it back to the desktop. SunlightMap does the same thing. Thank you, Mark, for making something I still wanted on my Windows desktop all these years later.
+Double-clicking that little map filled the screen. Double-clicking again brought it back to the desktop. SunlightMap does the same thing. Thank you, Mark, for making something so memorable that I still wanted it on my Windows desktop all these years later.
 
-My own curiosity about the paths traveled by the Sun and Moon led me to develop Time Warp, which eventually grew into an interactive astronomical visualization tool capable of replaying three centuries of solar eclipses.
+Once I had the world clock I wanted, I was curious about the paths the Sun and Moon trace across the map. I wanted to see for myself how the Sun and Moon traveled across the map. And that’s why I added **Time Warp**. Eventually, I altered the program so that I can watch the Moon’s shadow cross Earth during any of 687 solar eclipses.
 
-I built SunlightMap first and foremost for myself. I’m sharing it freely in the hope that others will find it as useful, fascinating, and educational as I do. If you’d like it to do something different, you’re welcome to customize your own copy or submit a pull request.
+### My first public GitHub project
+
+I recently looked up my University of Florida transcript. In the fall of 1994, I took CGS 3422, *Computer Programming for Engineers*. The language was FORTRAN 77.
+
+I got a D.
+
+In 1995, I worked part-time as a student in the University of Florida’s College of Engineering publications office, where we published a quarterly glossy magazine called The Florida Engineer.
+
+My boss originally wanted me to work on interactive information kiosks for the College of Engineering.
+
+Then Netscape changed everything.
+
+I became the original HTML programmer for the University of Florida’s website.
+
+In 2018, I had a debilitating stroke that affected my cognitive abilities and cost me my career in engineering.
+
+Fast-forward to 2026. With the assistance of AI, specifically, Gemini Neon, Claude Opus 5.5, and GPT 6.3 Astra, I developed and published my first open-source software project on GitHub.
+
+I simply couldn’t have done it without them!
+
+I don’t know the first thing about C#, the programming language in which SunlightMap is written, but I don't have to.
+
+I think of AI as a language translator. Just as it can translate English into French, it can translate my instructions, written in plain English, into C# or Python.
+
+I just know what I like.
+
+I built SunlightMap first and foremost for myself. And now I can see what time it is in Tbilisi at a glance.
+
+In the early 1990s, Amiga enthusiasts had Aminet, an Internet archive where programmers from around the world freely shared their creations. In many respects, Aminet was to the Amiga community what GitHub is to software developers today.
+
+More than three decades ago, I was downloading someone else's publicly shared software from Aminet. Today, I'm uploading my own to GitHub.
+
+I rather like the symmetry of that.
+
+I’m sharing it freely in the hope that you’ll enjoy it, too. If you’d like it to do something different, you’re welcome to customize your own copy (with or without the help of AI) or submit a pull request.
+
+— Brad Orns
