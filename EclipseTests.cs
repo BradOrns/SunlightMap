@@ -60,11 +60,11 @@ partial class Sunlight {
         Visit(total,true);
         var before=Bounds;
         if(warpRate!=5.0/60)throw new Exception("Replay default");
-        HandleWheel(-120,Keys.Control);
+        HandleWheel(-120,Keys.None);
         if(warpRate!=1.0/60||Bounds!=before)throw new Exception("Fine playback");
-        HandleWheel(-120,Keys.Control|Keys.Shift);
+        HandleWheel(-240,Keys.None);
         if(warpRate!=-10.0/3600)throw new Exception("Reverse ten seconds");
-        HandleWheel(120,Keys.Shift);
+        HandleWheel(120*7,Keys.None);
         if(warpRate!=6)throw new Exception("Fast playback");
         warpOffset=total.Origin.AddHours(3)-warpAnchor;
         RefreshTime(true);

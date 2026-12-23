@@ -222,13 +222,13 @@ partial class Sunlight : Form {
     // Freeze the origin to avoid adding wall time to simulated time.
     DateTime warpAnchor;
     double resumeRate=1;
-    static readonly double[] FineRates={-0.25,-5.0/60,-1.0/60,-10.0/3600,10.0/3600,1.0/60,5.0/60,0.25};
-    static readonly double[] FastRates={-24,-12,-6,6,12,24};
     bool warp;
     TimeSpan warpOffset;
     // Simulated hours per real second while playing; zero when stopped.
     double warpRate;
-    static readonly double[] WarpRates={-24,-12,-6,-3,-1,1,3,6,12,24};
+    // Every playback speed, slowest in the middle, so the plain wheel reaches them all.
+    static readonly double[] WarpRates={-24,-12,-6,-3,-1,-0.25,-5.0/60,-1.0/60,-10.0/3600,
+        10.0/3600,1.0/60,5.0/60,0.25,1,3,6,12,24};
     static readonly DateTime FirstUtc=DateTime.SpecifyKind(DateTime.MinValue,DateTimeKind.Utc);
     static readonly DateTime LastUtc=new DateTime(9999,12,31,23,59,59,DateTimeKind.Utc);
     int wheelRemainder;
@@ -490,7 +490,7 @@ partial class Sunlight : Form {
         else Invalidate();
     }
     void Zoom(int delta){
-        if(fullScreen||warp)return;
+        if(fullScreen)return;
         var r=Screen.FromRectangle(Bounds).WorkingArea;
         double steps=Math.Max(-30,Math.Min(30,delta/120.0));
         int width=delta==0?DefaultWidth():(int)Math.Round(Width*Math.Pow(1.1,steps));
@@ -511,11 +511,11 @@ partial class Sunlight : Form {
             if(mods==Keys.None && key==Keys.Home){GoLive();Invalidate();return true;}
             if(mods==Keys.None && key==Keys.Escape){SetWarp(false);return true;}
             if(((mods&Keys.Alt)==0) && (key==Keys.Left||key==Keys.Right)){
-                HandleWheel(key==Keys.Right?120:-120,mods);
+                WarpStep(key==Keys.Right?120:-120,mods);
                 return true;
             }
         }
-        if(!warp&&!fullScreen&&((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift))){
+        if(!fullScreen&&((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift))){
             var key=keys&Keys.KeyCode;
             if(key==Keys.Oemplus||key==Keys.Add){Zoom(120);return true;}
             if((keys&Keys.Shift)==0){
@@ -526,28 +526,33 @@ partial class Sunlight : Form {
         return base.ProcessCmdKey(ref msg,keys);
     }
     ToolStripMenuItem ZoomItem(string label,string hint,int delta){
-        return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){Enabled=!warp&&!fullScreen,ShortcutKeyDisplayString=hint};
+        return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){Enabled=!fullScreen,ShortcutKeyDisplayString=hint};
     }
     protected override void OnMouseWheel(MouseEventArgs e){
         HandleWheel(e.Delta,ModifierKeys);
     }
-    // In Time warp modifiers select time scales exclusively, even during playback.
-    Keys wheelMode;
+    // Ctrl+wheel resizes in both modes. In Time warp the plain wheel steps through
+    // every playback speed, or steps time while paused (Shift steps a day).
     void HandleWheel(int delta,Keys keys){
         if(delta==0||editingTime)return;
-        if(!warp){if((keys&Keys.Control)!=0)Zoom(delta);return;}
+        if((keys&Keys.Control)!=0){Zoom(delta);return;}
+        if(warp)WarpStep(delta,keys);
+    }
+    // Arrow keys keep Ctrl for minute and 10-second steps while paused.
+    void WarpStep(int delta,Keys keys){
         bool fine=(keys&Keys.Control)!=0,fast=(keys&Keys.Shift)!=0;
         if(warpRate!=0){
-            if(wheelMode!=keys){wheelRemainder=0;wheelMode=keys;}
             wheelRemainder+=delta;
             int notches=wheelRemainder/120;
             wheelRemainder-=notches*120;
             if(notches==0)return;
-            if(fine&&fast){SetRate(Math.Sign(notches)*10.0/3600);return;}
-            var rates=fine?FineRates:fast?FastRates:WarpRates;
-            int i=Array.IndexOf(rates,warpRate);
-            if(i<0)i=rates.Length/2+(notches>0?-1:0);
-            SetRate(rates[Math.Max(0,Math.Min(rates.Length-1,i+notches))]);
+            int i=Array.IndexOf(WarpRates,warpRate);
+            if(i<0){
+                i=0;
+                while(i<WarpRates.Length-1&&WarpRates[i]<warpRate)i++;
+                if(notches<0)i++;
+            }
+            SetRate(WarpRates[Math.Max(0,Math.Min(WarpRates.Length-1,i+notches))]);
             return;
         }
         replay=null;
@@ -1366,15 +1371,19 @@ partial class Sunlight : Form {
         HandleWheel(60,Keys.None);
         if(warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Fractional wheel");
         HandleWheel(-120,Keys.Control);
-        if(Bounds!=before||warpOffset!=TimeSpan.FromMinutes(-1351))throw new Exception("Ctrl wheel in Time warp");
-        HandleWheel(120,Keys.Control);
+        if(Width>=before.Width||warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Ctrl wheel resizes in Time warp");
         HandleWheel(120,Keys.Control|Keys.Shift);
-        if(Bounds!=before||warpOffset!=TimeSpan.FromSeconds(-80990))throw new Exception("10 second wheel");
-        HandleWheel(-120,Keys.Control|Keys.Shift);
+        if(warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Ctrl+Shift wheel moved time");
         Fit(760);
         var msg=new Message();
+        ProcessCmdKey(ref msg,Keys.Control|Keys.Left);ProcessCmdKey(ref msg,Keys.Control|Keys.Shift|Keys.Right);
+        if(warpOffset!=TimeSpan.FromSeconds(-81050))throw new Exception("Fine arrow keys");
+        ProcessCmdKey(ref msg,Keys.Control|Keys.Right);ProcessCmdKey(ref msg,Keys.Control|Keys.Shift|Keys.Left);
         ProcessCmdKey(ref msg,Keys.Right);ProcessCmdKey(ref msg,Keys.Shift|Keys.Left);
         if(warpOffset!=TimeSpan.FromHours(-45.5))throw new Exception("Arrow keys");
+        int wider=Width;
+        if(!ProcessCmdKey(ref msg,Keys.Control|Keys.Oemplus)||Width<=wider)throw new Exception("Ctrl+Plus in Time warp");
+        Fit(760);
         if(WarpOffsetText(TimeSpan.FromHours(38))!="+1 d 14 h"||WarpOffsetText(TimeSpan.FromHours(-5.5))!="−5 h 30 min"||
            WarpOffsetText(TimeSpan.FromMinutes(-20))!="−20 min"||WarpOffsetText(TimeSpan.Zero)!="Now"||
            WarpRateText(-3)!="Reverse, 1 s = 3 h"||WarpRateText(24)!="Forward, 1 s = 1 day")
@@ -1383,8 +1392,16 @@ partial class Sunlight : Form {
         if(warpRate!=1||!playClock.IsRunning)throw new Exception("Play");
         HandleWheel(120,Keys.None);
         if(warpRate!=3)throw new Exception("Wheel speeds up");
-        HandleWheel(-60,Keys.None);HandleWheel(-60,Keys.None);HandleWheel(-120,Keys.None);
-        if(warpRate!=-1)throw new Exception("Wheel reverses");
+        HandleWheel(-60,Keys.None);HandleWheel(-60,Keys.None);
+        if(warpRate!=1)throw new Exception("Half notches");
+        HandleWheel(-120*4,Keys.None);
+        if(warpRate!=10.0/3600)throw new Exception("Wheel reaches 10 seconds");
+        HandleWheel(-120,Keys.Shift);
+        if(warpRate!=-10.0/3600)throw new Exception("Wheel reverses");
+        HandleWheel(-120*20,Keys.None);
+        if(warpRate!=-24)throw new Exception("Wheel reaches fastest reverse");
+        HandleWheel(120*4,Keys.None);
+        if(warpRate!=-1)throw new Exception("Wheel slows reverse");
         var start=warpOffset;
         System.Threading.Thread.Sleep(360);
         RefreshTime();
@@ -1634,7 +1651,7 @@ partial class Sunlight : Form {
         var before=Bounds;
         HandleWheel(120,Keys.None);
         HandleWheel(-120,Keys.Shift);
-        if(Bounds!=before||warpOffset!=TimeSpan.Zero)throw new Exception("Unmodified or Shift wheel resized widget or moved time");
+        if(Bounds!=before||warpOffset!=TimeSpan.Zero)throw new Exception("Unmodified or Shift wheel resized widget or moved time in Now mode");
         HandleWheel(-120,Keys.Control);
         CheckCorners();int smaller=Width;
         if(smaller>=before.Width)throw new Exception("Ctrl wheel down");

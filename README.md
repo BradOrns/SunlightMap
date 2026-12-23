@@ -26,7 +26,7 @@ The map updates every minute using your PC’s clock. Each city shows its local 
 | --- | --- |
 | Move the widget | Drag the map |
 | Toggle full screen and restore the previous window | Double-click the map or press **F11** |
-| Resize in **Now** mode outside full screen | **Ctrl + scroll**, **Ctrl + Plus**, or **Ctrl + Minus** |
+| Resize outside full screen | **Ctrl + scroll**, **Ctrl + Plus**, or **Ctrl + Minus** |
 | Reset the size for this display | **Ctrl + 0** |
 | Choose 24-hour clocks, always on top, or startup options | Right-click the map |
 | Explore another date | Click [Time Warp](#time-warp) at the top of the map |
@@ -63,16 +63,18 @@ Click the **date and time** at the bottom of the map to pause and edit it. Type 
 
 Calendar entry supports years 0001–9999. Solar and lunar positions far from the present are illustrative. Historical and future city offsets depend on Windows time zone rules. Eclipse shading is available only for 1901–2200.
 
-| Modifier | Paused, per step | Playing, simulated time per second |
-| --- | --- | --- |
-| None | 1 hour | 1, 3, 6, 12 or 24 hours |
-| Ctrl | 1 minute | 10 seconds, 1, 5 or 15 minutes |
-| Shift | 1 day | 6, 12 or 24 hours |
-| Ctrl + Shift | 10 seconds | 10 seconds in the scroll direction |
+During playback, each scroll notch or arrow key press steps to the next speed: 10 seconds, 1, 5 or 15 minutes, then 1, 3, 6, 12 or 24 hours of simulated time per second. Scroll through the slowest rate to reverse.
 
-During playback, scroll through the slowest rate to reverse. When switching to a range that excludes the current rate, the first notch selects the slowest speed in the scroll direction. The rate stays selected after releasing the keys. Resizing is disabled in Time Warp.
+While paused, each step moves time as shown below. **Ctrl + scroll** resizes the widget in Time Warp, the same as in Now mode.
 
-**Now** exits Time Warp and restores resizing. **Home** returns to the current time while keeping Time Warp active. **Esc** exits full screen first, then Time Warp. The original Sun and Moon path settings return when you leave Time Warp. The app always opens at current time in the saved windowed position.
+| Input | Paused, per step |
+| --- | --- |
+| Scroll or arrow key | 1 hour |
+| **Shift** + scroll or arrow key | 1 day |
+| **Ctrl** + arrow key | 1 minute |
+| **Ctrl + Shift** + arrow key | 10 seconds |
+
+**Now** exits Time Warp. **Home** returns to the current time while keeping Time Warp active. **Esc** exits full screen first, then Time Warp. The original Sun and Moon path settings return when you leave Time Warp. The app always opens at current time in the saved windowed position.
 
 ### Solar eclipses
 
