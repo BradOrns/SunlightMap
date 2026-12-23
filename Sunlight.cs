@@ -11,9 +11,9 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-class Sunlight : Form {
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
+partial class Sunlight : Form {
     // The date line is smaller than the clock so the year and UTC offset fit at 450 px.
     const float DateFontSize=12.5f;
     Font dateFont;
@@ -180,10 +180,13 @@ class Sunlight : Form {
             ((((a&0xff00)*u+(b&0xff00)*t)>>8)&0xff00);
     }
     static readonly int[] sea=new int[2001],land=new int[2001];
+    // Match the half-maximum width of the sunrise/sunset gradient at the equator.
+    const int RimPeak=185,RimSlope=34;
+    const float TerminatorWidth=(float)((1+RimPeak/(double)RimSlope)*660/(2000*Math.PI));
     static Sunlight(){
         for(int i=-1000;i<=1000;i++){
             int t=Math.Min(256,Math.Max(0,(i+200)*256/270)),h=Math.Max(0,i*256/1000);
-            int rim=Math.Max(0,185-Math.Abs(i)*34);
+            int rim=Math.Max(0,RimPeak-Math.Abs(i)*RimSlope);
             sea[i+1000]=Mix(Mix(0x0a152b,Mix(0x17506b,0x30869a,h),t),0xffc76e,rim);
             land[i+1000]=Mix(Mix(0x354969,Mix(0x7aa599,0xb0c6ad,h),t),0xffd18a,rim);
         }
@@ -200,6 +203,7 @@ class Sunlight : Form {
                 pixels[k]=Mix(sea[j],land[j],mask[k])|Opaque;
             }
         }
+        ShadeEclipse(utc);
         var data=world.LockBits(new Rectangle(0,0,W,H),ImageLockMode.WriteOnly,world.PixelFormat);
         Marshal.Copy(pixels,0,data.Scan0,pixels.Length);world.UnlockBits(data);
     }
@@ -215,30 +219,36 @@ class Sunlight : Form {
     int edit=-1;
     float scale;
     DateTime now;
-    // Time warp shows UtcNow plus warpOffset. It is never saved, so the widget always starts live.
+    // Freeze the origin to avoid adding wall time to simulated time.
+    DateTime warpAnchor;
+    double resumeRate=1;
+    static readonly double[] FineRates={-0.25,-5.0/60,-1.0/60,-10.0/3600,10.0/3600,1.0/60,5.0/60,0.25};
+    static readonly double[] FastRates={-24,-12,-6,6,12,24};
     bool warp;
     TimeSpan warpOffset;
     // Simulated hours per real second while playing; zero when stopped.
     double warpRate;
     static readonly double[] WarpRates={-24,-12,-6,-3,-1,1,3,6,12,24};
-    static readonly TimeSpan WarpLimit=TimeSpan.FromDays(100*365.25);
+    static readonly DateTime FirstUtc=DateTime.SpecifyKind(DateTime.MinValue,DateTimeKind.Utc);
+    static readonly DateTime LastUtc=new DateTime(9999,12,31,23,59,59,DateTimeKind.Utc);
     int wheelRemainder;
     // Path choices from before Time warp. Time warp hides both paths, and leaving it restores
     // these. Settings saved during Time warp keep these values.
     bool sunPathBeforeWarp,moonPathBeforeWarp;
-    RectangleF nowButton;
+    static readonly RectangleF nowButton=new RectangleF((660-46-76)/2,8,46,22);
+    static readonly RectangleF warpButton=new RectangleF(nowButton.Right,8,76,22);
     readonly Timer playTimer=new Timer{Interval=40};
     readonly System.Diagnostics.Stopwatch playClock=new System.Diagnostics.Stopwatch();
 
-    [DllImport("user32.dll")] static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
     static Font Face(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
     public Sunlight(bool test) : this(test,null) {}
     Sunlight(bool test,string settings) {
         Text="Sunlight Map"; FormBorderStyle=FormBorderStyle.None; DoubleBuffered=true;
         StartPosition=FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None;
         BackColor=C(0x101d30); ForeColor=C(0xf2f7ff); KeyPreview=true;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        SetStyle(ControlStyles.StandardDoubleClick|ControlStyles.StandardClick,true);
         Coast();
         var area=Screen.PrimaryScreen.WorkingArea;
         Location=area.Location;
@@ -255,15 +265,20 @@ class Sunlight : Form {
                 if(v.Length>10)int.TryParse(v[10],out savedDpi);
                 showSunPath=v.Length<9||v[8]!="0";
                 showMoonPath=v.Length<10||v[9]!="0";
+                // Slot 11 is reserved for older builds. Eclipse shadows are always on.
+                showCenter=v.Length>12&&v[12]=="1";
+                hideSymbols=v.Length>13&&v[13]=="1";
                 TopMost=v[3]=="1";format24=v[4]=="1";
                 for(int i=0;i<3;i++)chosen[i]=places.FirstOrDefault(p=>p.id==v[5+i]);
             }
         }catch(Exception){}
+        InitTimeEditor();
         focusTarget.Size=new Size(1,1);Controls.Add(focusTarget);
         for(int i=0;i<3;i++){
             int n=i;
             var b=boxes[i]=new TextBox{BorderStyle=BorderStyle.None,BackColor=BackColor,ForeColor=ForeColor,MaxLength=64,AccessibleName="City or country "+(i+1)};
             Controls.Add(b);
+            b.MouseDoubleClick+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left)ToggleScreen();};
             b.Enter+=delegate{if(edit>=0&&edit!=n){int last=edit;edit=-1;RestoreText(last);list.Hide();}edit=n;BeginInvoke((Action)(()=>b.SelectAll()));};
             b.TextChanged+=delegate{if(!updating&&edit==n)Suggest(n);};
             b.KeyDown+=(o,e)=>{
@@ -327,7 +342,7 @@ class Sunlight : Form {
                     var suggested=Rectangle.FromLTRB(origin.X,origin.Y,
                         Marshal.ReadInt32(m.LParam,8),Marshal.ReadInt32(m.LParam,12));
                     var area=Screen.FromRectangle(suggested).WorkingArea;
-                    LayoutWidget(width,origin,area);
+                    LayoutWidget(width,origin,fullScreen?Screen.FromRectangle(suggested).Bounds:area);
                 }finally{applyingDpi=false;}
             }
             m.Result=IntPtr.Zero;
@@ -349,9 +364,11 @@ class Sunlight : Form {
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var values=new[]{Width.ToString(),Left.ToString(),Top.ToString(),TopMost?"1":"0",format24?"1":"0"}
+            var rect=fullScreen?normalBounds:Bounds;
+            var values=new[]{rect.Width.ToString(),rect.Left.ToString(),rect.Top.ToString(),TopMost?"1":"0",format24?"1":"0"}
                 .Concat(chosen.Select(p=>p==null?"":p.id))
-                .Concat(new[]{(warp?sunPathBeforeWarp:showSunPath)?"1":"0",(warp?moonPathBeforeWarp:showMoonPath)?"1":"0",windowDpi.ToString()});
+                .Concat(new[]{(warp?sunPathBeforeWarp:showSunPath)?"1":"0",(warp?moonPathBeforeWarp:showMoonPath)?"1":"0",(fullScreen?normalDpi:windowDpi).ToString(),
+                    "1",showCenter?"1":"0",hideSymbols?"1":"0"});
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             using(var writer=new StreamWriter(file,new UTF8Encoding(false))){
                 foreach(string value in values)writer.WriteLine(value);
@@ -398,7 +415,7 @@ class Sunlight : Form {
         if(found.Length==0)list.Items.Add(boxes[i].Text.Trim()==""?"Enter to clear":"No match · try a nearby city");
         list.SelectedIndex=0;list.EndUpdate();
         int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
-        list.SetBounds(Math.Min(i*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
+        list.SetBounds(offsetX+Math.Min(S(i*220),S(330)),offsetY+S(MapHeight-6)-h,S(330),h);
         list.Show();list.BringToFront();
     }
     void RefreshTime(bool force=false){
@@ -408,8 +425,17 @@ class Sunlight : Form {
             playClock.Restart();
             SetOffset(warpOffset+step);
         }
-        t+=warpOffset;
-        bool changed=force||t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
+        if(warp){
+            if(warpOffset==TimeSpan.Zero&&!playClock.IsRunning&&replay==null)warpAnchor=t;
+            if(replay!=null && (warpRate>0 && warpAnchor+warpOffset>=replay.Origin.AddHours(3)
+                ||warpRate<0 && warpAnchor+warpOffset<=replay.Origin.AddHours(-3))){
+                warpOffset=replay.Origin.AddHours(warpRate>0?3:-3)-warpAnchor;
+                StopPlay();
+                replay=null;
+            }
+            t=warpAnchor+warpOffset;
+        }
+        bool changed=force||warp&&t.Second!=now.Second||t.Ticks/TimeSpan.TicksPerMinute!=now.Ticks/TimeSpan.TicksPerMinute;
         now=t;
         if(changed){
             Light(t);
@@ -440,12 +466,15 @@ class Sunlight : Form {
         int height=S(WidgetHeight);
         int x=Math.Max(r.Left,Math.Min(origin.X,r.Right-width));
         int y=Math.Max(r.Top,Math.Min(origin.Y,r.Bottom-height));
-        Bounds=new Rectangle(x,y,width,height);
-        using(var outline=Rounded(Width,Height,S(15)))Region=new Region(outline);
+        offsetX=fullScreen?(r.Width-width)/2:0;
+        offsetY=fullScreen?(r.Height-height)/2:0;
+        Bounds=fullScreen?r:new Rectangle(x,y,width,height);
+        if(fullScreen)Region=null;
+        else using(var outline=Rounded(Width,Height,S(15)))Region=new Region(outline);
 
         foreach(var b in boxes){
             SetWidgetFont(b,CityFontSize*scale);
-            b.SetBounds(S(Array.IndexOf(boxes,b)*220+27),S(MapHeight+6),S(187),S(19));
+            b.SetBounds(offsetX+S(Array.IndexOf(boxes,b)*220+27),offsetY+S(MapHeight+6),S(187),S(19));
         }
         SetWidgetFont(list,14*scale);
         var oldDate=dateFont;
@@ -453,12 +482,14 @@ class Sunlight : Form {
         if(oldDate!=null)oldDate.Dispose();
         if(edit>=0 && list.Visible){
             int h=Math.Min(7,list.Items.Count)*list.ItemHeight;
-            list.SetBounds(Math.Min(edit*Width/3,Width/2),S(MapHeight-6)-h,Width/2,h);
+            list.SetBounds(offsetX+Math.Min(S(edit*220),S(330)),offsetY+S(MapHeight-6)-h,S(330),h);
         }
+        LayoutTimeEditor();
         if(ready && Visible)Refresh();
         else Invalidate();
     }
     void Zoom(int delta){
+        if(fullScreen||warp)return;
         var r=Screen.FromRectangle(Bounds).WorkingArea;
         double steps=Math.Max(-30,Math.Min(30,delta/120.0));
         int width=delta==0?DefaultWidth():(int)Math.Round(Width*Math.Pow(1.1,steps));
@@ -467,18 +498,23 @@ class Sunlight : Form {
         LayoutWidget(width,origin,r);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+        if(editingTime){
+            if(keys==Keys.Enter||keys==Keys.Escape){EndTimeEdit(keys==Keys.Enter);return true;}
+            return base.ProcessCmdKey(ref msg,keys);
+        }
+        if(edit<0 && (keys==Keys.F11||fullScreen&&keys==Keys.Escape)){ToggleScreen();return true;}
         if(warp && edit<0){
             var key=keys&Keys.KeyCode;
             var mods=keys&Keys.Modifiers;
             if(mods==Keys.None && key==Keys.Space){Play(warpRate==0);return true;}
             if(mods==Keys.None && key==Keys.Home){GoLive();Invalidate();return true;}
             if(mods==Keys.None && key==Keys.Escape){SetWarp(false);return true;}
-            if((mods==Keys.None||mods==Keys.Shift) && (key==Keys.Left||key==Keys.Right)){
+            if(((mods&Keys.Alt)==0) && (key==Keys.Left||key==Keys.Right)){
                 HandleWheel(key==Keys.Right?120:-120,mods);
                 return true;
             }
         }
-        if((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift)){
+        if(!warp&&!fullScreen&&((keys&Keys.Modifiers)==Keys.Control|| (keys&Keys.Modifiers)==(Keys.Control|Keys.Shift))){
             var key=keys&Keys.KeyCode;
             if(key==Keys.Oemplus||key==Keys.Add){Zoom(120);return true;}
             if((keys&Keys.Shift)==0){
@@ -489,40 +525,42 @@ class Sunlight : Form {
         return base.ProcessCmdKey(ref msg,keys);
     }
     ToolStripMenuItem ZoomItem(string label,string hint,int delta){
-        return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){ShortcutKeyDisplayString=hint};
+        return new ToolStripMenuItem(label,null,delegate{Zoom(delta);}){Enabled=!warp&&!fullScreen,ShortcutKeyDisplayString=hint};
     }
     protected override void OnMouseWheel(MouseEventArgs e){
         HandleWheel(e.Delta,ModifierKeys);
     }
-    // Ctrl + wheel always resizes. Without Ctrl, the wheel moves time only in Time warp.
+    // In Time warp modifiers select time scales exclusively, even during playback.
+    Keys wheelMode;
     void HandleWheel(int delta,Keys keys){
-        if(delta==0)return;
-        if((keys&Keys.Control)!=0){Zoom(delta);return;}
-        if(!warp)return;
+        if(delta==0||editingTime)return;
+        if(!warp){if((keys&Keys.Control)!=0)Zoom(delta);return;}
+        bool fine=(keys&Keys.Control)!=0,fast=(keys&Keys.Shift)!=0;
         if(warpRate!=0){
-            // While playing, each notch steps the speed, through reverse as well.
+            if(wheelMode!=keys){wheelRemainder=0;wheelMode=keys;}
             wheelRemainder+=delta;
             int notches=wheelRemainder/120;
             wheelRemainder-=notches*120;
-            if(notches!=0)SetRate(StepRate(warpRate,notches));
+            if(notches==0)return;
+            if(fine&&fast){SetRate(Math.Sign(notches)*10.0/3600);return;}
+            var rates=fine?FineRates:fast?FastRates:WarpRates;
+            int i=Array.IndexOf(rates,warpRate);
+            if(i<0)i=rates.Length/2+(notches>0?-1:0);
+            SetRate(rates[Math.Max(0,Math.Min(rates.Length-1,i+notches))]);
             return;
         }
-        // Fractional deltas from precision touchpads move time smoothly.
-        MoveWarp(TimeSpan.FromHours(delta/120.0*((keys&Keys.Shift)!=0?24:1)));
-    }
-    static double StepRate(double rate,int notches){
-        int i=Array.IndexOf(WarpRates,rate);
-        if(i<0)i=Array.IndexOf(WarpRates,1.0);
-        return WarpRates[Math.Max(0,Math.Min(WarpRates.Length-1,i+notches))];
+        replay=null;
+        MoveWarp(TimeSpan.FromSeconds(delta/120.0*(fine?(fast?10:60):fast?86400:3600)));
     }
     void SetOffset(TimeSpan offset){
-        if(offset>WarpLimit||offset<-WarpLimit){
-            offset=offset>TimeSpan.Zero?WarpLimit:-WarpLimit;
+        if(offset>LastUtc-warpAnchor||offset<FirstUtc-warpAnchor){
+            offset=(offset>TimeSpan.Zero?LastUtc:FirstUtc)-warpAnchor;
             StopPlay();
         }
         warpOffset=offset;
     }
     void MoveWarp(TimeSpan step){
+        if(warpOffset==TimeSpan.Zero)warpAnchor=DateTime.UtcNow;
         SetOffset(warpOffset+step);
         RefreshTime(true);
     }
@@ -535,7 +573,7 @@ class Sunlight : Form {
             showSunPath=sunPathBeforeWarp;showMoonPath=moonPathBeforeWarp;
         }
         warp=on;
-        Invalidate();
+        RefreshTime(true);
     }
     void StopPlay(){
         playTimer.Stop();
@@ -547,7 +585,8 @@ class Sunlight : Form {
         if(!warp)return;
         if(on==(warpRate!=0))return;
         if(on){
-            warpRate=1;
+            if(warpOffset==TimeSpan.Zero)warpAnchor=DateTime.UtcNow;
+            warpRate=resumeRate;
             wheelRemainder=0;
             playClock.Restart();
             if(ready && !playTimer.Enabled && IsHandleCreated)playTimer.Start();
@@ -560,11 +599,12 @@ class Sunlight : Form {
     void SetRate(double rate){
         if(rate==0){Play(false);return;}
         RefreshTime();
-        warpRate=rate;
+        if(playClock.IsRunning)resumeRate=warpRate=rate;
         Invalidate();
     }
     void GoLive(){
         StopPlay();
+        replay=null;resumeRate=1;warpAnchor=DateTime.UtcNow;
         warpOffset=TimeSpan.Zero;
         RefreshTime(true);
     }
@@ -579,48 +619,48 @@ class Sunlight : Form {
     }
     static string WarpRateText(double rate){
         if(rate==0)return "Paused";
-        return (rate>0?"Forward":"Reverse")+", 1 s = "+(Math.Abs(rate)==24?"1 day":Math.Abs(rate)+" h");
+        double v=Math.Abs(rate);
+        string unit=v<1.0/60?"10 s":v<1?Math.Round(v*60)+" min":v==24?"1 day":v+" h";
+        return (rate>0?"Forward":"Reverse")+", 1 s = "+unit;
     }
     string WarpBanner(){
-        if(warpRate==0 && warpOffset==TimeSpan.Zero)
-            return "TIME WARP   ·   Scroll to move time, Shift + scroll for days";
-        return "TIME WARP   "+WarpOffsetText(warpOffset)+"   ·   "+WarpRateText(warpRate);
+        string prefix=shadow==null?"":shadow.Event.Kind.ToUpperInvariant()+" ECLIPSE   ·   ";
+        return prefix+now.ToString("dd MMM yyyy HH:mm:ss 'UTC'",CultureInfo.InvariantCulture)+
+            "   ·   "+WarpRateText(warpRate==0?resumeRate:warpRate);
     }
     // A dark violet banner and violet clocks show that the map is not live.
     static readonly Color WarpInk=Color.FromArgb(0xc6,0xb2,0xff),WarpMuted=Color.FromArgb(0x9a,0x8c,0xcc);
-    void DrawWarpBanner(Graphics g){
-        string text=WarpBanner();
-        bool showNow=warpOffset!=TimeSpan.Zero||warpRate!=0;
-        using(var font=Face(10.5f,true))
-        using(var back=new SolidBrush(Color.FromArgb(225,0x1d,0x14,0x40)))
-        using(var edge=new Pen(WarpInk,.8f))
-        using(var ink=new SolidBrush(WarpInk)){
-            var size=g.MeasureString(text,font,PointF.Empty,StringFormat.GenericTypographic);
-            const float pad=9,height=20,gap=6;
-            float nowWidth=showNow?g.MeasureString("Now",font,PointF.Empty,StringFormat.GenericTypographic).Width+2*pad:0;
-            float total=size.Width+2*pad+(showNow?gap+nowWidth:0);
-            float x=(660-total)/2,y=8;
-            using(var pill=Rounded(size.Width+2*pad,height,height/2)){
-                var state=g.Save();
-                g.TranslateTransform(x,y);
-                g.FillPath(back,pill);g.DrawPath(edge,pill);
-                g.Restore(state);
-            }
-            g.DrawString(text,font,ink,x+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
-            if(!showNow){nowButton=RectangleF.Empty;return;}
-            nowButton=new RectangleF(x+size.Width+2*pad+gap,y,nowWidth,height);
-            using(var pill=Rounded(nowWidth,height,height/2))
-            using(var dark=new SolidBrush(Color.FromArgb(0x1d,0x14,0x40))){
-                var state=g.Save();
-                g.TranslateTransform(nowButton.X,y);
-                g.FillPath(ink,pill);
-                g.Restore(state);
-                g.DrawString("Now",font,dark,nowButton.X+pad,y+(height-size.Height)/2,StringFormat.GenericTypographic);
-            }
+    void DrawTimeSwitch(Graphics g){
+        var accent=warp?WarpInk:C(0x73dfd7);
+        using(var font=Face(11,true))
+        using(var ink=new SolidBrush(accent))
+        using(var dark=new SolidBrush(warp?C(0x1d1440):C(0x101d30)))
+        using(var edge=new Pen(accent,.8f))
+        using(var align=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap})
+        using(var pill=Rounded(warpButton.Width+nowButton.Width,warpButton.Height,11)){
+            var state=g.Save();
+            g.TranslateTransform(nowButton.X,nowButton.Y);
+            g.FillPath(dark,pill);
+            var clip=g.Save();
+            var active=warp?warpButton:nowButton;
+            active.Offset(-nowButton.X,-nowButton.Y);
+            g.SetClip(active,CombineMode.Intersect);
+            g.FillPath(ink,pill);
+            g.Restore(clip);
+            g.DrawPath(edge,pill);
+            g.Restore(state);
+            g.DrawString("Time Warp",font,warp?dark:ink,warpButton,align);
+            g.DrawString("Now",font,warp?ink:dark,nowButton,align);
+            if(!warp)return;
+
+            DrawTimeBanner(g,font,align,dark,ink,edge);
         }
     }
-    bool OverNow(Point p){
-        return warp && !nowButton.IsEmpty && nowButton.Contains(p.X/scale,p.Y/scale);
+    bool? ModeAt(Point p){
+        float x=(p.X-offsetX)/scale,y=(p.Y-offsetY)/scale;
+        if(warpButton.Contains(x,y))return true;
+        if(nowButton.Contains(x,y))return false;
+        return null;
     }
 
     static GraphicsPath Rounded(float w,float h,float radius){
@@ -680,6 +720,14 @@ class Sunlight : Form {
     }
     protected override void OnMouseDown(MouseEventArgs e){
         if(edit>=0)Commit(edit);
+        if(e.Button==MouseButtons.Left && OverBanner(e.Location)){
+            var playback=PlaybackAt(e.Location);
+            if(playback.HasValue)Play(playback.Value);
+            else if(!editingTime)BeginTimeEdit();
+            else EndTimeEdit((e.X-offsetX)/scale<CancelX);
+            return;
+        }
+        if(editingTime)EndTimeEdit(false);
         if(e.Button==MouseButtons.Right){
             var menu=new ContextMenuStrip();
             menu.Items.Add(StartupItem(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify)));
@@ -687,15 +735,9 @@ class Sunlight : Form {
             menu.Items.Add(new ToolStripMenuItem("24-hour clocks",null,delegate{format24=!format24;Save();Invalidate();}){Checked=format24});
             menu.Items.Add(PathItem(false));
             menu.Items.Add(PathItem(true));
+            menu.Items.Add(EclipseMenu());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Time warp",null,delegate{SetWarp(!warp);}){Checked=warp,ShortcutKeyDisplayString=warp?"Esc":""});
-            if(warp){
-                menu.Items.Add(new ToolStripMenuItem(warpRate==0?"Play (1 second = 1 hour)":"Pause",null,
-                    delegate{Play(warpRate==0);}){ShortcutKeyDisplayString="Space"});
-                menu.Items.Add(new ToolStripMenuItem("Back to now",null,delegate{GoLive();Invalidate();})
-                    {ShortcutKeyDisplayString="Home",Enabled=warpOffset!=TimeSpan.Zero||warpRate!=0});
-            }
-            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem(fullScreen?"Restore window":"Full screen",null,delegate{ToggleScreen();}){ShortcutKeyDisplayString="F11"});
             menu.Items.Add(ZoomItem("Increase size","Ctrl++",120));
             menu.Items.Add(ZoomItem("Decrease size","Ctrl+-",-120));
             menu.Items.Add(ZoomItem("Reset size","Ctrl+0",0));
@@ -705,9 +747,16 @@ class Sunlight : Form {
             menu.Closed+=delegate{BeginInvoke((Action)menu.Dispose);};menu.Show(this,e.Location);return;
         }
         if(e.Button!=MouseButtons.Left)return;
-        if(OverNow(e.Location)){GoLive();Invalidate();return;}
-        if(e.Y>=S(MapHeight)){boxes[Math.Min(2,e.X*3/Width)].Focus();return;}
-        ReleaseCapture();SendMessage(Handle,0xA1,2,0);
+        var mode=ModeAt(e.Location);
+        if(mode.HasValue){
+            if(mode.Value!=warp)SetWarp(mode.Value);
+            return;
+        }
+        if(e.Clicks==2){ToggleScreen();return;}
+        if(e.Y>=offsetY+S(MapHeight)&&e.Y<offsetY+S(WidgetHeight)&&e.X>=offsetX&&e.X<offsetX+S(660)){
+            boxes[Math.Min(2,(e.X-offsetX)*3/S(660))].Focus();return;
+        }
+        if(!fullScreen){dragStart=PointToScreen(e.Location);dragOrigin=Location;Capture=true;}
     }
     static string CityDate(DateTime local,TimeSpan off){
         return local.ToString("ddd, MMM d, \\'yy",CultureInfo.InvariantCulture)+"  (UTC"+
@@ -827,7 +876,7 @@ class Sunlight : Form {
         }
     }
     static void UpdateEvents(Place p,DateTime date){
-        if(p.eventDate==date)return;
+        if(p.moonrise!=null&&p.eventDate==date)return;
         p.sunrise=p.sunset=null;
         p.moonrise=new List<DateTime>();
         p.moonset=new List<DateTime>();
@@ -847,6 +896,8 @@ class Sunlight : Form {
         if(p.tz==null)try{p.tz=TimeZoneInfo.FindSystemTimeZoneById(p.zone);}
         catch(TimeZoneNotFoundException){return p.Label+" · Time zone unavailable";}
         var date=TimeZoneInfo.ConvertTimeFromUtc(utc,p.tz).Date;
+        if(date==DateTime.MinValue.Date||date==DateTime.MaxValue.Date)
+            return p.Label+" · Horizon times unavailable at calendar limit";
         UpdateEvents(p,date);
         var culture=CultureInfo.InvariantCulture;
         string fmt=format24?"HH:mm":"h:mm tt";
@@ -871,7 +922,14 @@ class Sunlight : Form {
             double distance=(x-p.X)*(x-p.X)+(y-p.Y)*(y-p.Y);
             if(distance<=best){nearest=p;best=distance;}
         }
-        if(nearest!=null)return PinTip(nearest,now);
+        if(nearest!=null){
+            var eclipse=ShadowTip(nearest.lat,nearest.lon);
+            return PinTip(nearest,now)+(eclipse==""?"":Environment.NewLine+eclipse);
+        }
+        if(shadow!=null){
+            string info=ShadowTip(LatitudeRadians(y/MapHeight)/Rad,x*360/660-180);
+            if(info!=""||hideSymbols)return info;
+        }
         double dx=Math.Abs(x-moon.X),dy=y-moon.Y;
         dx=Math.Min(dx,660-dx);
         double moonDistance=dx*dx+dy*dy;
@@ -892,11 +950,25 @@ class Sunlight : Form {
     }
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);
-        Cursor=OverNow(e.Location)?Cursors.Hand:Cursors.Default;
+        if(dragStart.HasValue&&Capture&&e.Button==MouseButtons.Left){
+            var pt=PointToScreen(e.Location);
+            int dx=pt.X-dragStart.Value.X,dy=pt.Y-dragStart.Value.Y;
+            Location=new Point(dragOrigin.X+dx,dragOrigin.Y+dy);
+            return;
+        }
+        bool onSwitch=ModeAt(e.Location).HasValue||OverBanner(e.Location);
+        Cursor=onSwitch?Cursors.Hand:Cursors.Default;
+        if(onSwitch){
+            var playback=PlaybackAt(e.Location);
+            tips.SetToolTip(this,playback.HasValue?(playback.Value?"Play (Space)":"Pause (Space)"):
+                OverBanner(e.Location)&&!editingTime?"Click to edit UTC date and time":"");
+            return;
+        }
         UpdateMapTip(e.Location);
     }
     void UpdateMapTip(Point location){
-        string tip=MapTip(location.X/scale,location.Y/scale);
+        if(OverBanner(location)||ModeAt(location).HasValue)return;
+        string tip=MapTip((location.X-offsetX)/scale,(location.Y-offsetY)/scale);
         if(tips.GetToolTip(this)!=tip)tips.SetToolTip(this,tip);
     }
     protected override void OnMouseLeave(EventArgs e){
@@ -1014,7 +1086,8 @@ class Sunlight : Form {
     static PointF[] SampleTrack(DateTime utc,bool lunar,int direction){
         var pts=new PointF[145];
         for(int i=0;i<pts.Length;i++){
-            DateTime time=utc.AddMinutes(direction*5*i);
+            long ticks=utc.Ticks+direction*5*i*TimeSpan.TicksPerMinute;
+            DateTime time=new DateTime(Math.Max(0,Math.Min(DateTime.MaxValue.Ticks,ticks)),DateTimeKind.Utc);
             double lat,lon;
             if(lunar){var m=Lunar(time);lat=m.lat;lon=m.lon;}
             else Solar(time,out lat,out lon);
@@ -1056,7 +1129,7 @@ class Sunlight : Form {
         }
     }
     protected override void OnPaint(PaintEventArgs e){
-        var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
+        var g=e.Graphics;g.TranslateTransform(offsetX,offsetY);g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
         g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         var muted=C(0xadbed3);
         var state=g.Save();
@@ -1076,18 +1149,22 @@ class Sunlight : Form {
         // Tropic of Cancer, Equator and Tropic of Capricorn, in coral and without labels.
         using(var pen=new Pen(Color.FromArgb(92,0xff,0x8a,0x6e),.8f))
             foreach(double lat in new[]{Tropic,0,-Tropic})g.DrawLine(pen,0,MapY(lat),660,MapY(lat));
+        DrawCenter(g);
         if(showSunPath)DrawTrack(g,false,sunTrack);
         if(showMoonPath)DrawTrack(g,true,moonTrack);
         // The Moon passes over the Sun, as in a solar eclipse: draw the Sun first so the Moon covers it.
-        for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
-        for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
+        if(!hideSymbols||shadow==null){
+            for(int i=-1;i<=1;i++)Sun(g,SunX+660*i,SunY);
+            for(int i=-1;i<=1;i++)DrawMoon(g,moon.X+660*i,moon.Y);
+        }
         for(int j=0;j<chosen.Length;j++){
             var point=chosen[j];
             if(point==null)continue;
             float px=point.X,py=point.Y;
             Dot(g,BackColor,px,py,6);Dot(g,colors[j],px,py,4);Dot(g,BackColor,px,py,1.5f);
         }
-        if(warp)DrawWarpBanner(g);
+        DrawLocator(g);
+        DrawTimeSwitch(g);
         g.Restore(state);
         using(var pen=new Pen(C(0x2a3b52),.7f)){
             g.DrawLine(pen,220,MapHeight+10,220,MapHeight+60);g.DrawLine(pen,440,MapHeight+10,440,MapHeight+60);
@@ -1109,7 +1186,7 @@ class Sunlight : Form {
         bool test=args.Contains("--test");
         using(var app=new Sunlight(test)){
             if(!test){Application.Run(app);return;}
-            app.Check();
+            try{app.Check();}catch(Exception ex){File.WriteAllText("test-error.txt",ex.ToString());Environment.ExitCode=1;}
         }
     }
     void CheckCorners(){
@@ -1184,7 +1261,11 @@ class Sunlight : Form {
         HandleWheel(60,Keys.None);
         if(warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Fractional wheel");
         HandleWheel(-120,Keys.Control);
-        if(Width>=before.Width||warpOffset!=TimeSpan.FromHours(-22.5))throw new Exception("Ctrl wheel in Time warp");
+        if(Bounds!=before||warpOffset!=TimeSpan.FromMinutes(-1351))throw new Exception("Ctrl wheel in Time warp");
+        HandleWheel(120,Keys.Control);
+        HandleWheel(120,Keys.Control|Keys.Shift);
+        if(Bounds!=before||warpOffset!=TimeSpan.FromSeconds(-80990))throw new Exception("10 second wheel");
+        HandleWheel(-120,Keys.Control|Keys.Shift);
         Fit(760);
         var msg=new Message();
         ProcessCmdKey(ref msg,Keys.Right);ProcessCmdKey(ref msg,Keys.Shift|Keys.Left);
@@ -1193,8 +1274,6 @@ class Sunlight : Form {
            WarpOffsetText(TimeSpan.FromMinutes(-20))!="−20 min"||WarpOffsetText(TimeSpan.Zero)!="Now"||
            WarpRateText(-3)!="Reverse, 1 s = 3 h"||WarpRateText(24)!="Forward, 1 s = 1 day")
             throw new Exception("Time warp labels");
-        if(StepRate(1,1)!=3||StepRate(1,-1)!=-1||StepRate(-1,1)!=1||StepRate(24,5)!=24||StepRate(-24,-1)!=-24)
-            throw new Exception("Speed steps");
         ProcessCmdKey(ref msg,Keys.Space);
         if(warpRate!=1||!playClock.IsRunning)throw new Exception("Play");
         HandleWheel(120,Keys.None);
@@ -1219,7 +1298,9 @@ class Sunlight : Form {
         if(nowButton.IsEmpty)throw new Exception("Now button");
         var center=new Point((int)((nowButton.X+nowButton.Width/2)*scale),(int)((nowButton.Y+nowButton.Height/2)*scale));
         OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,center.X,center.Y,0));
-        if(warpOffset!=TimeSpan.Zero||!warp)throw new Exception("Now button returns live");
+        if(warpOffset!=TimeSpan.Zero||warp||!showSunPath||!showMoonPath)throw new Exception("Now button returns live");
+        OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,S(353),S(19),0));
+        if(!warp)throw new Exception("Time Warp button");
         HandleWheel(240,Keys.None);
         ProcessCmdKey(ref msg,Keys.Home);
         if(warpOffset!=TimeSpan.Zero)throw new Exception("Home returns live");
@@ -1328,6 +1409,7 @@ class Sunlight : Form {
         CheckZoom();
         CheckPaths();
         CheckTimeWarp();
+        CheckEclipses();
         if(ArtworkFor(450)!=Artwork.Classic||ArtworkFor(799)!=Artwork.Classic||
            ArtworkFor(800)!=Artwork.Shaded||ArtworkFor(1200)!=Artwork.Shaded||
            ArtworkFor(1201)!=Artwork.Detailed)throw new Exception("Artwork width thresholds");
@@ -1391,6 +1473,7 @@ class Sunlight : Form {
             using(var g=Graphics.FromImage(output)){using(var clip=Rounded(Width,Height,S(15)))g.SetClip(clip,CombineMode.Replace);g.DrawImageUnscaled(img,0,0);}
             output.Save("preview.png",ImageFormat.Png);
         }}
+        CheckTimeEditor();
         var june=new DateTime(2026,6,21,1,0,0,DateTimeKind.Utc);
         var london=chosen[1];
         Console.WriteLine(PinTip(london,june));

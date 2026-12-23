@@ -1,8 +1,8 @@
 # SunlightMap
 
-SunlightMap is a lightweight (768 KB), resizable Windows 11 desktop widget packaged as a single, zero-dependency, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
+SunlightMap is a lightweight (under 1 MB), resizable Windows 11 desktop widget packaged as a single, offline, portable app, written in C#. It displays daylight and darkness across the globe, the current positions of the Sun and Moon, the Moon’s phase, and local times in up to three cities of your choice. It updates every minute using your PC’s clock and remembers your selected cities, window position, and size. No installation, account, or internet connection needed!
 
-**[Download SunlightMap v1.1.0 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v1.1.0/SunlightMap_v1.1.0.zip)** · [Releases](https://github.com/BradOrns/SunlightMap/releases)
+**Version 2.0.0 adds solar eclipse replay and full screen.** [Download SunlightMap v2.0.0 for Windows 11](https://github.com/BradOrns/SunlightMap/releases/download/v2.0.0/SunlightMap_v2.0.0.zip) · [Release notes](https://github.com/BradOrns/SunlightMap/releases/tag/v2.0.0)
 
 ![SunlightMap showing the day and night boundary, Sun and Moon paths, and local clocks for Austin, Tbilisi, and Sydney](sunlight-map.webp)
 
@@ -20,16 +20,16 @@ The artwork adapts as you resize the widget. Below 800 pixels wide, the Sun and 
 
 ## Get started
 
-1. Extract `SunlightMap_v1.1.0.zip` to a folder that you will keep.
+1. Extract `SunlightMap_v2.0.0.zip` to a folder that you will keep.
 2. Double-click `SunlightMap.exe`.
 3. If Windows shows “Windows protected your PC,” click **More info**, then click **Run anyway**.
 4. Click a city name below the map.
 5. Type a city or country name.
 6. Click a result, or use the arrow keys and press **Enter**.
-7. Drag the map to move the widget.
-8. Hold **Ctrl** and turn the mouse wheel to resize the widget. You can also use **Ctrl + Plus** and **Ctrl + Minus**. Press **Ctrl + 0** to reset the size for the current display.
+7. Drag the map to move the widget. Double-click the map or press **F11** for full screen. Repeat to restore the previous size and position. The map stays centered without stretching.
+8. Outside Time warp and full screen, hold **Ctrl** and turn the mouse wheel to resize the widget. You can also use **Ctrl + Plus** and **Ctrl + Minus**. Press **Ctrl + 0** to reset the size for the current display.
 9. Right-click the map to turn on **Start with Windows**, **Always on top**, or **24-hour clocks**.
-10. Right-click the map and click **Time warp** to move through time with the mouse wheel. See [Time warp](#time-warp).
+10. Click **Time Warp** at the top of the map to move through time with the mouse wheel. See [Time warp](#time-warp).
 
 Each clock’s colored dot matches its map pin. The clock shows local time, date, and UTC offset, including daylight saving time where applicable. To remove a clock, clear its city name and press **Enter**. Press **Esc** to cancel an edit.
 
@@ -55,16 +55,31 @@ The Miller cylindrical map extends from 80°N to 72°S. Locations beyond those l
 
 Time warp lets you move the map forward or back in time. You can see in seconds what the Sun and Moon do over days, months, and years.
 
-![Time warp at 9:25 AM Central on February 6, 2027: the Moon covers the Sun over Brazil, about 35 minutes before the peak of that day's annular solar eclipse](time-warp-eclipse.webp)
+Click **Time Warp** on the always-visible switch. Scroll forward or back, or use the right and left arrow keys. Click **Play** or **Pause** in the centered banner over Antarctica, or press **Space** to switch between them. The highlighted side shows the current state. Pausing preserves the displayed speed and direction. The city clocks show local times in violet.
 
-1. Right-click the map and click **Time warp**. The Sun and Moon paths go off, so the map is easier to read. To see a path during Time warp, right-click and turn it on.
-2. Turn the mouse wheel away from you to move forward one hour for each notch. Turn it toward you to move back.
-3. Hold **Shift** and turn the wheel to move one day for each notch.
-4. To play the map like a video, right-click and click **Play**, or press **Space**. One second shows one hour. While it plays, turn the wheel to go faster, slower, or in reverse, up to one day each second.
-5. To go back to the current time, click **Now** at the top of the map, or press **Home**.
-6. To stop Time warp, right-click and click **Time warp** again, or press **Esc**. The paths come back as they were.
+Click the **date and time** at the bottom of the map to pause and edit it. Type a UTC timestamp such as `2027-02-06 15:48:02`, then press **Enter** or click **Apply**. The map stays paused at that instant. Press **Esc** or click **Cancel** to discard the edit and resume any previous playback. You can omit seconds, or enter just a date for midnight UTC.
 
-While Time warp is on, the clocks are violet, and a banner at the top of the map shows how far you are from the current time. The clocks, dates, and city pin tooltips all show the warped time. The **Left** and **Right** arrow keys also move one hour, or one day with **Shift**. **Ctrl** and the wheel still resize the widget. SunlightMap always starts at the current time, and it does not save Time warp.
+Calendar entry supports years 0001–9999. Solar and lunar positions far from the present are illustrative. Historical and future city offsets depend on Windows time zone rules. Eclipse shading is available only for 1901–2200.
+
+| Modifier | Paused, per step | Playing, simulated time per second |
+| --- | --- | --- |
+| None | 1 hour | 1, 3, 6, 12 or 24 hours |
+| Ctrl | 1 minute | 10 seconds, 1, 5 or 15 minutes |
+| Shift | 1 day | 6, 12 or 24 hours |
+| Ctrl + Shift | 10 seconds | 10 seconds in the scroll direction |
+
+During playback, scroll through the slowest rate to reverse. When switching to a range that excludes the current rate, the first notch selects the slowest speed in the scroll direction. The rate stays selected after releasing the keys. Resizing is disabled in Time warp.
+
+**Now** exits Time warp and restores resizing. **Home** returns to the current time while keeping Time warp active. **Esc** exits full screen first, then Time warp. The original Sun and Moon path settings return when you leave Time warp. The app always opens at current time in the saved windowed position.
+
+### Solar eclipses
+
+Right-click **Solar eclipses → Select eclipse…**. Choose **2024 Apr 08** for totality or **2027 Feb 06** for annularity. Double-click a row to pause at greatest eclipse, or choose **Replay** to run the six-hour calculation window at five minutes per second. **Previous eclipse** and **Next eclipse** jump to peak. Replay stops at the end of the window. The selector includes all 687 solar eclipses in the embedded catalog (1901–2200).
+
+- Eclipse shadows always shade the daylight map by the fraction of the Sun covered. Hover over the shadow or a city pin for estimated local obscuration. Darkness is enhanced for teaching and does not predict sky brightness.
+- The small gray circle locates the shadow axis. Its size is symbolic. **Show central path** draws a thin dashed gray line along that axis. Partial eclipses have no central path. An annular core has a black rim, and a total core is dark. A hybrid event changes between these phases.
+- **Hide Sun and Moon during eclipses** clears the enlarged symbols during the calculation window. Their centers show the overhead points. The actual shadow can be far away.
+- The map crops the polar regions. Some shadows or tracks can fall outside the view. Times use NASA's tabulated ΔT and approximate UT as UTC. Future predictions can change. The model uses a smooth Earth and Moon and a geometric horizon, so exact contact timing and visibility at the edge of the shadow are approximate.
 
 ### Things to try
 
@@ -72,7 +87,7 @@ While Time warp is on, the clocks are violet, and a banner at the top of the map
 - **Follow the Moon for a month.** Turn the wheel until the Sun is over one of your city pins, so it is about noon there. Then hold **Shift** and turn the wheel slowly. Each day, at the same time, the Moon is about 12° farther east. It also moves north and south of the equator, so it draws a wave across the map in about four weeks. Hover over the Moon to see its phase change from New Moon to Full Moon and back.
 - **Follow the Sun for a year.** Hold **Shift** and turn the wheel through 365 days. The Sun moves north to the Tropic of Cancer (the upper coral line) in June and south to the Tropic of Capricorn (the lower coral line) in December. It also drifts a few degrees east and west. Together, these two movements make a figure-eight shape called the *analemma*.
 - **See the seasons in the shadow.** Go to about March 20 or September 22 (the equinoxes). The edge of night runs almost straight from north to south, and every place gets about 12 hours of daylight. Go to about June 21 or December 21 (the solstices). The edge of night curves far over one pole, which gets 24 hours of daylight, while the other pole gets none.
-- **Find an eclipse.** At a New Moon, the Moon sometimes passes directly over the Sun. The picture above shows February 6, 2027, the day of an annular solar eclipse.
+- **Find an eclipse.** Replay February 6, 2027. Compare the Moon icon over Brazil with the moving shadow farther south.
 - **Plan a day.** Move to a date and hover over a city pin to see its sunrise, sunset, moonrise, and moonset times for that date, such as a birthday or a trip.
 - **Ask a question first.** In a class, ask the students to guess where the Sun or Moon will be in 6 hours, a week, or a month. Then use the wheel to show the answer.
 
@@ -100,9 +115,11 @@ To run the self-tests, run:
 SunlightMap.exe --test
 ```
 
-The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, tooltips, resizing, and startup shortcut handling. They write `preview.png`, `preview-warp.png`, and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
+The self-tests check the map projection, solar and lunar calculations, path direction and settings, Time warp controls, time zones, city selection, tooltips, resizing, and startup shortcut handling. They also verify eclipse positions, navigation and double-click restore. They write `preview*.png` and `timing.txt` (Time warp frame times) to the working directory and use a temporary folder for the shortcut test.
 
 ## Data credits
+
+Solar eclipse predictions by Fred Espenak and Jean Meeus, [NASA Five Millennium Catalog](https://eclipse.gsfc.nasa.gov/SEcat5/SEcatalog.html). The embedded `eclipses.txt` covers 687 events from 1901 through 2200. To regenerate it, download the [NASA CSV](https://eclipse.gsfc.nasa.gov/eclipse_besselian_from_mysqldump2.csv) and run `python make_eclipses.py eclipse_besselian_from_mysqldump2.csv`. Python and network access are unnecessary for building or running the widget.
 
 Map outlines and Great Lakes data come from [Natural Earth](https://www.naturalearthdata.com/). The location index uses [city-timezones](https://github.com/kevinroberts/city-timezones) and Windows time zone mappings from [Unicode CLDR](https://cldr.unicode.org/). See [Notices.txt](Notices.txt) for third-party licenses and attribution.
 
