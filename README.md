@@ -131,7 +131,15 @@ SunlightMap is released under the [MIT License](LICENSE). Third-party data keeps
 
 I grew tired of repeatedly opening a web browser to find out what time it was in Tbilisi, Georgia, where a friend of mine lives.
 
-I also fondly remembered a little black-and-white sunlight map widget I used on my Commodore Amiga back in the 1990s. I wanted something similar for my Windows desktop, with a few modern improvements.
+I also remembered a little black-and-white map that sat on my Commodore Amiga’s Workbench desktop back in the 1990s. More than three decades later, I finally got to see it again.
+
+![Amiga SunClock’s black-and-white Workbench map showing daylight over the Americas and night across much of Asia](amiga-sunclock.png)
+
+*Amiga SunClock v1.0, reconstructed from the original bitmap and daylight algorithm. The 126 × 63 pixel map is shown here at five times its original size.*
+
+**Mark Waggoner** brought [SunClock](https://ftp.fau.de/aminet/util/time/sunclock.readme) to the Amiga in December 1991, building on earlier versions by John Mackin and John Walker. In 1992, Fred Fish included it on disk #704 of his Amiga software library, complete with [source code](https://ftp.fau.de/aminet/util/time/sunclock.lha).
+
+Double-clicking that little map filled the screen. Double-clicking again brought it back to the desktop. SunlightMap does the same thing. Thank you, Mark, for making something I still wanted on my Windows desktop all these years later.
 
 My own curiosity about the paths traveled by the Sun and Moon led me to develop Time Warp, which eventually grew into an interactive astronomical visualization tool capable of replaying three centuries of solar eclipses.
 
